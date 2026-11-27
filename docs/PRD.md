@@ -42,7 +42,7 @@ Screens need to cover mode selection, login/profile, lobby, private role informa
 - The server revalidates permissions, player count, readiness, and online status. Requiring everyone to be online at game start is proposed.
 - The host can remove other players in the lobby, but cannot kick players during a game.
 - Other players can voluntarily leave the lobby. If the host leaves, ownership passes to the next online player in seat order. An empty room closes.
-- If only disconnected players remain and no online successor exists, the proposal is to retain the room until reconnection or expiry. Keep the existing expiry policy, specify it in technical design, and communicate it to users.
+- If only disconnected players remain and no online successor exists, retain the room for reconnection until expiry. Keep the existing policy: the room expires two hours after its last state save; each save resets that timer. Communicate this limit to players. A server restart does not restore the room.
 - Since the mode cannot change, no readiness reset after changing expansion settings is needed.
 
 ## 4. Roles, Player Counts, and Quest Configuration
@@ -58,7 +58,7 @@ Screens need to cover mode selection, login/profile, lobby, private role informa
 | 9 | 6 / 3 | 3, 4, 4, 5, 5 |
 | 10 | 6 / 4 | 3, 4, 4, 5, 5 |
 
-### 4.2 Default Roles (Proposal: Retain `shared/roles.ts`; Not Yet Individually Confirmed)
+### 4.2 Confirmed Default Roles
 
 Every player count includes Merlin, Percival, Morgana, and the Assassin. Remaining Good slots are Loyal Servants of Arthur.
 
@@ -74,13 +74,13 @@ Expansion games also replace one Loyal Servant with Good Lancelot, preserving th
 
 The server randomly assigns roles. Public room state must not contain the full role assignment. Night information: Merlin sees the initial Evil players except Mordred; Percival sees Merlin and Morgana without knowing which is which; ordinary Evil players recognize one another but not Oberon, and Oberon does not recognize them. In early Variant #1, Evil Lancelot does not recognize other Evil players but is recognized by Evil players who participate in mutual recognition.
 
-The proposal is to treat night information as information obtained at the start of the game. Do not redistribute everyone's role visibility after a Lancelot allegiance switch; update each Lancelot's own current allegiance. Verify this interpretation and combined-expansion details against the specified rules before implementation rather than directly retaining the existing dynamic refresh logic.
+Night information is fixed at the start of the game. Do not redistribute anyone's role visibility after a Lancelot allegiance switch; update each Lancelot's own current allegiance. Reconnection restores the original night information and the player's current allegiance.
 
 ## 5. Core Game Rules — FEATURES
 
 ### 5.1 Team Proposals and Voting
 
-- The leader rotates in seat order. Randomly selecting the first leader and allowing leaders to select themselves are proposed.
+- Randomly select the first leader, then rotate leadership in seat order. Leaders may select themselves for quests.
 - The leader proposes a team of the required size. A rejected proposal passes leadership to the next player for a new proposal without consuming a quest round.
 - Every player votes Approve or Reject. While voting is in progress, show who has voted but not their choice.
 - Once everyone has voted, reveal each player's choice, vote totals, and the result.
@@ -115,7 +115,7 @@ The proposal is to treat night information as information obtained at the start 
 - A switch changes both Lancelots' current allegiances simultaneously without exchanging their character identities. Zero, one, or two switches may occur.
 - Quest card permissions and which side each Lancelot wins with follow their current allegiance.
 - Do not mix in other editions' decks or the rule requiring Evil Lancelot to play Fail.
-- Revealing the drawn loyalty card publicly without revealing who the Lancelots are is proposed. Each Lancelot privately sees their current allegiance.
+- Reveal the drawn loyalty card publicly without revealing who the Lancelots are. Each Lancelot privately sees their current allegiance.
 
 ### 6.2 Lady of the Lake
 
@@ -125,9 +125,9 @@ The proposal is to treat night information as information obtained at the start 
 - The inspector privately sees the target's allegiance at the time of inspection. For a Lancelot who has switched, reveal the current allegiance. Earlier inspection results do not update retroactively.
 - Everyone sees only who inspected whom and the token transfer. The inspector may freely describe or lie about the result in person.
 - The inspected player becomes the new token holder.
-- Giving victory/assassination checks priority is proposed: after three failures, end the game; after three successes, enter assassination without another Lady of the Lake inspection.
+- Victory and assassination checks take priority: after three failures, end the game; after three successes, enter assassination without another Lady of the Lake inspection.
 
-Specified rule sources: [Base rulebook](https://avalon.fun/pdfs/rules.pdf) and [Early Lancelot rules](https://tesera.ru/images/items/338850/lancelot.pdf). Use these versions without mixing in the later Big Box edition. Verify the proposed ordering above before implementation.
+Specified rule sources: [Base rulebook](https://avalon.fun/pdfs/rules.pdf) and [Early Lancelot rules](https://tesera.ru/images/items/338850/lancelot.pdf). Use these versions without mixing in the later Big Box edition. The ordering above is the confirmed product behavior for the combined expansion mode.
 
 ## 7. Disconnection, Reconnection, and Aborting a Game
 
@@ -145,7 +145,7 @@ Specified rule sources: [Base rulebook](https://avalon.fun/pdfs/rules.pdf) and [
 - A normal game ending reveals the winner, all roles, final allegiances, and each quest's result.
 - An abort does not reveal roles. Private inspection results and individual quest cards are not disclosed because of an abort.
 - Keep the room and remaining players; remove disconnected players when returning to the lobby.
-- Having the host click “Return to Lobby” to end the results display for everyone is proposed. Before that transition, reconnecting players can retrieve the relevant results so they do not miss them immediately after the game ends.
+- The host clicks “Return to Lobby” to end the results display for everyone. Before that transition, reconnecting players can retrieve the relevant results so they do not miss them immediately after the game ends.
 - Other players ready up again, and the host manually starts the next game. Revalidate the current mode's player-count requirements.
 - Each new game reshuffles, deals roles, and assigns the initial leader and token. Do not carry over votes, quests, private roles, inspection records, or consecutive rejection counts.
 - If an expansion room drops below seven players, keep its mode and prevent starting. Do not automatically switch to Base Game.
@@ -192,4 +192,4 @@ See [Current status](STATUS.md), [Audit report](ponytail-audit.md), [Local devel
 
 Review this document first, then split work into small issues: entry points/lobby → roles and core game loop → combined expansions → reconnection and aborts → multi-device acceptance. Validate the base game first, then each expansion's rules and their interaction, without exposing single-expansion modes to users.
 
-Proposals still requiring review concern the retained role table, first leader and initial visibility, prioritizing game-ending checks over inspections, and who triggers the return to the lobby. Each has an implementable default and does not block this PRD draft. Verify rule sources and confirm the final document before implementation.
+On 2026-11-27, the owner confirmed the seven decisions in Issue #6: retain the default role table, randomly select the first leader and allow self-selection, preserve initial night information, publicly reveal loyalty cards without identifying Lancelots, prioritize ending checks over inspections, let the host return everyone to the lobby, and retain all-offline rooms until the existing two-hour expiry. These are requirements, not proposals. Other explicitly marked proposals remain pending and must be resolved in their relevant feature tasks; this confirmation does not approve them implicitly.
