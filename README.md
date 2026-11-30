@@ -27,7 +27,7 @@
 npm ci
 ```
 
-首次运行且 `server/.env` 不存在时，将 `server/.env.example` 复制为 `server/.env`。本地联调设 `MOCK_LOGIN=true`，并设置自己的 `JWT_SECRET`。真实微信登录需 `MOCK_LOGIN=false` 与有效的 `WX_APPID`、`WX_SECRET`。不要提交真实凭证。
+首次运行且 `server/.env` 不存在时，将 `server/.env.example` 复制为 `server/.env`。本地联调设 `NODE_ENV=development`、`MOCK_LOGIN=true`，并设置自己的 `JWT_SECRET`。真实微信登录需 `MOCK_LOGIN=false` 与有效的 `WX_APPID`、`WX_SECRET`。不要提交真实凭证。
 
 分别在两个终端运行：
 
@@ -74,3 +74,5 @@ client/node_modules/.bin/tsc --noEmit -p client/tsconfig.json
 | `docs/` | 产品、路线、架构、审计和历史记录 |
 
 运行状态目前存于进程内存，服务重启会丢失房间和用户资料；尚不支持多实例共享状态。持久化方案与部署安排见架构和路线文档。
+
+Security configuration and verification: [Issue #7 validation](docs/SECURITY_VALIDATION.md).

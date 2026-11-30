@@ -48,6 +48,13 @@ export type EventType = ClientEvent | ServerEvent
 export interface Message<T = unknown> {
   type: EventType
   payload: T
+  context?: { roomId: string; actionId: string }
+}
+
+/** Room mutations must refer to the server's current action window. */
+export function needsRoomContext(type: string): boolean {
+  return Object.values(ClientEvent).includes(type as ClientEvent) &&
+    type !== ClientEvent.PING && type !== ClientEvent.CREATE_ROOM && type !== ClientEvent.JOIN_ROOM
 }
 
 // ===== 各事件的 payload 类型（按需扩充）=====
@@ -95,7 +102,7 @@ export interface VotePayload {
 }
 
 export interface QuestActionPayload {
-  fail: boolean // true 出失败牌；好人服务端会强制按成功牌结算
+  fail: boolean // true 出失败牌；好人提交失败牌会被服务端拒绝
 }
 
 export interface LadyInspectPayload {

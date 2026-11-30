@@ -37,6 +37,7 @@ beforeEach(async () => {
 /** 一个带消息缓冲、可 await 等待指定事件的测试客户端 */
 class Client {
   private ws: WebSocket;
+  private context: Message['context'];
   private buffer: Message[] = [];
   private waiters: { pred: (m: Message) => boolean; resolve: (m: Message) => void }[] = [];
 
@@ -44,6 +45,10 @@ class Client {
     this.ws = new WebSocket(`ws://localhost:${port}?token=${token}`);
     this.ws.on('message', (raw) => {
       const msg = JSON.parse(raw.toString()) as Message;
+      if (msg.type === ServerEvent.ROOM_UPDATE) {
+        const r = (msg.payload as { room: PublicRoom }).room;
+        this.context = { roomId: r.roomId, actionId: r.actionId! };
+      }
       const idx = this.waiters.findIndex((w) => w.pred(msg));
       if (idx >= 0) {
         const [w] = this.waiters.splice(idx, 1);
@@ -62,7 +67,7 @@ class Client {
   }
 
   send(type: string, payload: unknown): void {
-    this.ws.send(JSON.stringify(makeMessage(type as never, payload)));
+    this.ws.send(JSON.stringify({ ...makeMessage(type as never, payload), context: this.context }));
   }
 
   /** 等待第一条满足 type 的消息（先翻缓冲再等未来），超时报错 */
@@ -243,6 +248,7 @@ test('非房主不能开始游戏', async () => {
     const c = new Client(signToken(`p${i}`));
     await c.open();
     c.send(ClientEvent.JOIN_ROOM, { roomId });
+    await c.waitFor(ServerEvent.ROOM_UPDATE);
     c.send(ClientEvent.TOGGLE_READY, {});
     await c.waitFor(ServerEvent.ROOM_UPDATE);
     guests.push(c);

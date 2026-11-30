@@ -43,7 +43,7 @@ export async function debugFillBots(
   wss: WebSocketServer,
   socket: GameSocket,
 ): Promise<void> {
-  if (!config.mockLogin) return ctx.err(socket, '测试玩家只能在 MOCK_LOGIN=true 时使用');
+  if (!config.debugEnabled) return ctx.err(socket, '测试玩家只能在 MOCK_LOGIN=true 时使用');
 
   const room = await ctx.currentRoom(socket);
   if (!room) return ctx.err(socket, '你不在任何房间');
@@ -84,7 +84,7 @@ export async function debugSetRoles(
   socket: GameSocket,
   payload: DebugSetRolesPayload,
 ): Promise<void> {
-  if (!config.mockLogin) return ctx.err(socket, '测试身份只能在 MOCK_LOGIN=true 时使用');
+  if (!config.debugEnabled) return ctx.err(socket, '测试身份只能在 MOCK_LOGIN=true 时使用');
 
   const room = await ctx.currentRoom(socket);
   if (!room) return ctx.err(socket, '你不在任何房间');
@@ -137,7 +137,7 @@ export async function runDebugBots(
   wss: WebSocketServer,
   room: Room,
 ): Promise<void> {
-  if (!config.mockLogin || room.status !== 'playing' || !room.game) return;
+  if (!config.debugEnabled || room.status !== 'playing' || !room.game) return;
 
   for (let guard = 0; guard < 20; guard += 1) {
     const g = room.game;

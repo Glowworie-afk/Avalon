@@ -58,7 +58,7 @@ Verified environment: macOS, Node 24.3.0, npm 11.4.2, WeChat Devtools 2.01.25102
 
 1. Install workspace dependencies with `npm install` at the repository root when needed.
 2. Create `server/.env` from `server/.env.example` only if absent; set a private signing secret. Do not overwrite existing credentials.
-3. Start the backend from `server/`: `MOCK_LOGIN=true PORT=3100 npm run dev`.
+3. Start the backend from `server/`: `NODE_ENV=development MOCK_LOGIN=true PORT=3100 npm run dev`.
 4. From the repository root, run `npm run build:weapp --workspace client`.
 5. Follow the temporary local-endpoint copy procedure in [Local Development](LOCAL_DEVELOPMENT.md), then import that copy into WeChat Devtools without cloud services. Click P1, create a room, fill test players, and start the game. Importing the unchanged client does **not** automatically connect to the local backend.
 6. Run `npm test --workspace server` and `npm run typecheck --workspace server`. Stop the backend with Ctrl+C.

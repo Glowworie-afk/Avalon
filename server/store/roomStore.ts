@@ -7,12 +7,14 @@
  */
 
 import type { Room } from '@avalon/shared'
+import { randomUUID } from 'node:crypto'
 
 const rooms = new Map<string, Room>()
 
 // 房间空闲过期时间：超过这个时长没有任何更新就回收（防死房间堆积）
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000 // 2 小时
 const timers = new Map<string, NodeJS.Timeout>()
+const boundaries = new Map<string, { signature: string; game: Room['game'] }>()
 
 function touchExpiry(roomId: string): void {
   const old = timers.get(roomId)
@@ -20,6 +22,7 @@ function touchExpiry(roomId: string): void {
   const t = setTimeout(() => {
     rooms.delete(roomId)
     timers.delete(roomId)
+    boundaries.delete(roomId)
   }, ROOM_TTL_MS)
   // 别让这个定时器阻止进程退出
   if (typeof t.unref === 'function') t.unref()
@@ -31,12 +34,19 @@ export async function getRoom(roomId: string): Promise<Room | null> {
 }
 
 export async function saveRoom(room: Room): Promise<void> {
+  const g = room.game
+  const signature = JSON.stringify([room.status, room.config, g?.phase, g?.round, g?.leaderSeat, g?.rejectCount, g?.proposedTeam])
+  const previous = boundaries.get(room.roomId)
+  // Votes within one window share a token; phase changes and new games cannot reuse it.
+  if (!room.actionId || previous?.signature !== signature || previous?.game !== g) room.actionId = randomUUID()
+  boundaries.set(room.roomId, { signature, game: g })
   rooms.set(room.roomId, room)
   touchExpiry(room.roomId)
 }
 
 export async function deleteRoom(roomId: string): Promise<void> {
   rooms.delete(roomId)
+  boundaries.delete(roomId)
   const t = timers.get(roomId)
   if (t) clearTimeout(t)
   timers.delete(roomId)
@@ -46,9 +56,14 @@ export async function roomExists(roomId: string): Promise<boolean> {
   return rooms.has(roomId)
 }
 
+export async function findPlayerRoom(openid: string): Promise<Room | null> {
+  return [...rooms.values()].find(room => room.players.some(player => player.openid === openid)) ?? null
+}
+
 /** 仅供测试使用：清空所有房间 */
 export async function _clearAllRooms(): Promise<void> {
   for (const t of timers.values()) clearTimeout(t)
   rooms.clear()
   timers.clear()
+  boundaries.clear()
 }

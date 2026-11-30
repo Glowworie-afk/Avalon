@@ -82,6 +82,7 @@ export interface GameState {
 }
 
 export interface Room {
+  actionId?: string // Server-generated action window; changes on game/phase/config changes.
   roomId: string // 房间码
   hostOpenid: string
   players: Player[]
@@ -116,6 +117,7 @@ export interface PublicGameState {
 }
 
 export interface PublicRoom {
+  actionId?: string
   roomId: string
   hostOpenid: string
   players: PublicPlayer[]
@@ -167,6 +169,7 @@ export function toPublicGameState(g: GameState): PublicGameState {
 
 export function toPublicRoom(room: Room): PublicRoom {
   return {
+    ...(room.actionId ? { actionId: room.actionId } : {}),
     roomId: room.roomId,
     hostOpenid: room.hostOpenid,
     players: room.players.map(toPublicPlayer),

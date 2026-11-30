@@ -39,6 +39,9 @@ async function request(path: string, method = 'GET', body?: unknown, token?: str
 test('login rejects missing codes and mock login returns a verifiable identity', async () => {
   assert.equal(config.mockLogin, true);
   assert.equal((await request('login', 'POST', {})).status, 400);
+  for (const code of [null, 1, true, {}, [], '', '   ', 'a'.repeat(257)]) {
+    assert.equal((await request('login', 'POST', { code })).status, 400);
+  }
   const result = await request('login', 'POST', { code: 'alice' });
   assert.equal(result.status, 200);
   assert.equal(result.body.openid, 'mock_alice');
@@ -81,6 +84,10 @@ test('WeChat login handles success, rejection, and upstream errors without live 
     assert.equal(success.body.session_key, undefined);
     upstream.mock.mockImplementation(async () => new Response(JSON.stringify({ errcode: 40029, errmsg: 'invalid code' })));
     assert.equal((await request('login', 'POST', { code: 'bad-code' })).status, 401);
+    for (const openid of [null, 42, {}, '', '   ', 'a'.repeat(129)]) {
+      upstream.mock.mockImplementation(async () => new Response(JSON.stringify({ openid })));
+      assert.equal((await request('login', 'POST', { code: 'test-code' })).status, 401);
+    }
     t.mock.method(console, 'error', () => {});
     upstream.mock.mockImplementation(async () => { throw new Error('upstream unavailable'); });
     assert.equal((await request('login', 'POST', { code: 'test-code' })).status, 500);

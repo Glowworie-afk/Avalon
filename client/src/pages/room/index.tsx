@@ -125,9 +125,9 @@ export default function Room() {
   const joined = room?.players.length ?? 0
 
   const roleOptions = room ? buildRoleList(room.config.playerCount, room.config) : []
-  const showDebugRolePicker = isHost && joined === total && roleOptions.length === joined && room?.status === 'waiting'
+  const showDebugRolePicker = process.env.NODE_ENV === 'development' && isHost && joined === total && roleOptions.length === joined && room?.status === 'waiting'
 
-  const toggleReady = () => sendMessage(ClientEvent.TOGGLE_READY, {})
+  const toggleReady = () => sendMessage(ClientEvent.TOGGLE_READY, {}, room)
   const startGame = () => {
     if (showDebugRolePicker) {
       sendMessage(ClientEvent.DEBUG_SET_ROLES, {
@@ -135,14 +135,14 @@ export default function Room() {
           openid: p.openid,
           role: debugRoles[p.openid] ?? roleOptions[p.seat]!,
         })),
-      })
+      }, room)
     }
-    sendMessage(ClientEvent.START_GAME, {})
+    sendMessage(ClientEvent.START_GAME, {}, room)
   }
-  const debugFillBots = () => sendMessage(ClientEvent.DEBUG_FILL_BOTS, {})
+  const debugFillBots = () => sendMessage(ClientEvent.DEBUG_FILL_BOTS, {}, room)
 
   const leave = () => {
-    sendMessage(ClientEvent.LEAVE_ROOM, {})
+    sendMessage(ClientEvent.LEAVE_ROOM, {}, room)
     Taro.navigateBack().catch(() => Taro.reLaunch({ url: '/pages/index/index' }))
   }
 
@@ -233,9 +233,9 @@ export default function Room() {
       <View className='footer'>
         {isHost ? (
           <View className='host-actions'>
-            <Button className='btn-secondary' disabled={joined === total} onClick={debugFillBots}>
+            {process.env.NODE_ENV === 'development' && <Button className='btn-secondary' disabled={joined === total} onClick={debugFillBots}>
               补齐测试玩家
-            </Button>
+            </Button>}
             <Button className='btn-main' disabled={!canStart} onClick={startGame}>
               开始游戏 ({joined}/{total})
             </Button>

@@ -1,6 +1,6 @@
 import Taro from '@tarojs/taro'
 import { getToken } from './request'
-import { makeMessage, type Message, type EventType } from '@avalon/shared'
+import { makeMessage, type Message, type EventType, type PublicRoom } from '@avalon/shared'
 
 /**
  * WebSocket 封装（对应 Day 1）。
@@ -44,13 +44,14 @@ export function connectSocket(): Promise<Taro.SocketTask> {
           } catch {
             return
           }
+          if (task !== socketTask) return
           // 分发给所有订阅者
           listeners.forEach((fn) => fn(msg))
         })
 
         socketTask.onClose(() => {
           console.log('[ws] 断开了')
-          task = null
+          if (task === socketTask) task = null
           // Day 9：这里加指数退避重连
         })
 
@@ -70,12 +71,14 @@ export function ensureSocket(): Promise<Taro.SocketTask> {
 }
 
 /** 按统一信封发送一条消息 */
-export function sendMessage<T>(type: EventType, payload: T): void {
+export function sendMessage<T>(type: EventType, payload: T, room?: PublicRoom | null): void {
   if (!task) {
     console.warn('[ws] 未连接，消息未发送')
     return
   }
-  task.send({ data: JSON.stringify(makeMessage(type, payload)) })
+  const message = makeMessage(type, payload)
+  if (room?.actionId) message.context = { roomId: room.roomId, actionId: room.actionId }
+  task.send({ data: JSON.stringify(message) })
 }
 
 /** 订阅服务端推来的消息，返回取消订阅函数 */

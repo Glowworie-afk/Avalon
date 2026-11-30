@@ -142,6 +142,7 @@ export default function Index() {
 
       {/* 3. 底部建房按钮 */}
       <View className='bottom-area'>
+        {process.env.NODE_ENV === 'development' && <>
         <View className='dev-login-panel'>
           <Text className='dev-title'>本地联调用户</Text>
           <View className='dev-user-grid'>
@@ -157,6 +158,7 @@ export default function Index() {
             ))}
           </View>
         </View>
+        </>}
         <Button className='create-btn' loading={busy} onClick={onCreate}>
           创建房间
         </Button>

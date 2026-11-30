@@ -6,27 +6,34 @@ import 'dotenv/config';
  */
 
 function required(name: string, value: string | undefined): string {
-  if (!value) {
+  if (!value?.trim()) {
     throw new Error(`缺少必需的环境变量：${name}，请在 server/.env 中配置`);
   }
   return value;
 }
 
-// mockLogin = true 时跳过微信，直接用 code 当伪 openid，方便本地联调
-const mockLogin = process.env.MOCK_LOGIN === 'true';
+export function readServerConfig(env: NodeJS.ProcessEnv) {
+  const development = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
+  if (env.MOCK_LOGIN !== undefined && !['true', 'false'].includes(env.MOCK_LOGIN)) {
+    throw new Error('MOCK_LOGIN must be true or false');
+  }
+  const mockLogin = env.MOCK_LOGIN === 'true';
+  if (mockLogin && !development) throw new Error('Mock login is development/test only');
+  const jwtSecret = development ? (env.JWT_SECRET ?? 'dev-only-change-me') : required('JWT_SECRET', env.JWT_SECRET);
+  if (!development && (jwtSecret.trim().length < 32 || /dev-only|change[-_ ]?me|example|test-secret/i.test(jwtSecret))) {
+    throw new Error('JWT_SECRET must be a non-default random secret of at least 32 characters');
+  }
+  const tokenTtl = Number(env.TOKEN_TTL ?? 60 * 60 * 24 * 7);
+  if (!Number.isSafeInteger(tokenTtl) || tokenTtl <= 0) throw new Error('TOKEN_TTL must be a positive integer');
+  return {
+    port: Number(env.PORT ?? 3000),
+    mockLogin,
+    debugEnabled: development && mockLogin,
+    wxAppId: mockLogin ? (env.WX_APPID ?? '') : required('WX_APPID', env.WX_APPID),
+    wxSecret: mockLogin ? (env.WX_SECRET ?? '') : required('WX_SECRET', env.WX_SECRET),
+    jwtSecret,
+    tokenTtl,
+  } as const;
+}
 
-export const config = {
-  port: Number(process.env.PORT ?? 3000),
-
-  mockLogin,
-
-  // 微信小程序凭证（mock 模式下可以留空）
-  wxAppId: mockLogin ? (process.env.WX_APPID ?? '') : required('WX_APPID', process.env.WX_APPID),
-  wxSecret: mockLogin ? (process.env.WX_SECRET ?? '') : required('WX_SECRET', process.env.WX_SECRET),
-
-  // 给客户端签发 token 用的密钥；本地随便填，生产必须是长随机串
-  jwtSecret: process.env.JWT_SECRET ?? 'dev-only-change-me',
-
-  // token 有效期（秒），默认 7 天
-  tokenTtl: Number(process.env.TOKEN_TTL ?? 60 * 60 * 24 * 7),
-} as const;
+export const config = readServerConfig(process.env);
