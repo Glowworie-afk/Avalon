@@ -12,7 +12,8 @@ export const ClientEvent = {
   CREATE_ROOM: 'create_room', // 建房（房主），带初始配置
   JOIN_ROOM: 'join_room',
   LEAVE_ROOM: 'leave_room',
-  UPDATE_CONFIG: 'update_config', // 房主改人数/扩展开关
+  REMOVE_PLAYER: 'remove_player',
+  UPDATE_CONFIG: 'update_config', // 房主修改人数；模式不可变
   TOGGLE_READY: 'toggle_ready',
   START_GAME: 'start_game',
   DEBUG_FILL_BOTS: 'debug_fill_bots', // 本地联调用：自动补齐测试玩家
@@ -28,6 +29,7 @@ export type ClientEvent = (typeof ClientEvent)[keyof typeof ClientEvent]
 
 // ===== 服务端 → 客户端（状态推送）=====
 export const ServerEvent = {
+  ROOM_LEFT: 'room_left', // Confirmed departure or host removal.
   ROOM_UPDATE: 'room_update', // 公开房间视图，广播
   GAME_STARTED: 'game_started',
   ROLE_INFO: 'role_info', // 私密，单独发给每个人

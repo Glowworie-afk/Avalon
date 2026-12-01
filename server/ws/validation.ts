@@ -21,6 +21,7 @@ export function validClientMessage(value: unknown): value is Message {
       p.seats.every(seat => Number.isInteger(seat) && seat >= 0 && seat < MAX_PLAYERS) && new Set(p.seats).size === p.seats.length;
     case ClientEvent.VOTE: return typeof p.approve === 'boolean';
     case ClientEvent.QUEST_ACTION: return typeof p.fail === 'boolean';
+    case ClientEvent.REMOVE_PLAYER:
     case ClientEvent.LADY_INSPECT:
     case ClientEvent.ASSASSINATE: return text(p.targetOpenid);
     case ClientEvent.DEBUG_SET_ROLES: return Array.isArray(p.assignments) && p.assignments.length <= MAX_PLAYERS &&

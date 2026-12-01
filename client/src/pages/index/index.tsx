@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Button, Image } from '@tarojs/components'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidShow, useLoad } from '@tarojs/taro'
 import { ensureLogin } from '../../utils/auth'
 import { getProfile, saveProfile } from '../../utils/profile'
 import { request, setToken } from '../../utils/request'
@@ -21,6 +21,9 @@ interface LoginResult {
 }
 
 export default function Index() {
+  useLoad((params) => {
+    if (params.notice === 'removed') Taro.showToast({ title: '你已被房主移出房间', icon: 'none' })
+  })
   const [busy, setBusy] = useState(false)
   const [roleIdx, setRoleIdx] = useState(0)
   
@@ -51,14 +54,14 @@ export default function Index() {
   const currentRole = ROLES_SHOWCASE[roleIdx]
 
   // 建房主流程
-  const onCreate = async () => {
+  const onCreate = async (gameMode: 'base' | 'expansion') => {
     if (busy) return
     setBusy(true)
     try {
       await ensureLogin()
       const profile = await getProfile()
       Taro.navigateTo({
-        url: profile ? '/pages/create/index' : '/pages/register/index?intent=create',
+        url: profile ? `/pages/create/index?gameMode=${gameMode}` : `/pages/register/index?intent=create&gameMode=${gameMode}`,
       })
     } catch (e: any) {
       Taro.showToast({ title: e?.message || '网络错误', icon: 'none' })
@@ -115,6 +118,9 @@ export default function Index() {
              <Text>{user.avatarText}</Text>
           )}
         </Button>
+        <Button className='create-btn' disabled={busy} onClick={() => onCreate('expansion')}>
+          扩展局 · 7–10 人
+        </Button>
       </View>
 
       {/* 2. 中部核心视觉：角色轮播卡片 */}
@@ -159,8 +165,11 @@ export default function Index() {
           </View>
         </View>
         </>}
-        <Button className='create-btn' loading={busy} onClick={onCreate}>
-          创建房间
+        <Button className='create-btn' loading={busy} onClick={() => onCreate('base')}>
+          基础局 · 5–10 人
+        </Button>
+        <Button className='create-btn' disabled={busy} onClick={() => onCreate('expansion')}>
+          扩展局 · 7–10 人
         </Button>
       </View>
 

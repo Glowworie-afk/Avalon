@@ -50,7 +50,7 @@ export async function debugFillBots(
   if (room.hostOpenid !== socket.openid) return ctx.err(socket, '只有房主可以补齐测试玩家');
   if (room.status !== 'waiting') return ctx.err(socket, '游戏已经开始');
 
-  while (room.players.length < room.config.playerCount) {
+  while (room.players.length < (room.config.useLancelot ? 7 : 5)) {
     const seat = room.players.length;
     room.players.push({
       openid: 'debug-bot-' + room.roomId + '-' + seat,
@@ -75,7 +75,8 @@ function sameRoleMultiset(a: Role[], b: Role[]): boolean {
 
 export function currentAssignedRoles(room: Room): Role[] | null {
   const roles = room.players.map((p) => p.role);
-  return roles.every(Boolean) ? (roles as Role[]) : null;
+  return roles.every(Boolean) && sameRoleMultiset(roles as Role[], buildRoleList(room.players.length, room.config))
+    ? (roles as Role[]) : null;
 }
 
 export async function debugSetRoles(
@@ -90,8 +91,8 @@ export async function debugSetRoles(
   if (!room) return ctx.err(socket, '你不在任何房间');
   if (room.hostOpenid !== socket.openid) return ctx.err(socket, '只有房主可以指定测试身份');
   if (room.status !== 'waiting') return ctx.err(socket, '游戏已经开始');
-  if (room.players.length !== room.config.playerCount) {
-    return ctx.err(socket, `需要先补齐到 ${room.config.playerCount} 人`);
+  if (room.players.length < (room.config.useLancelot ? 7 : 5)) {
+    return ctx.err(socket, `需要先补齐到 ${room.config.useLancelot ? 7 : 5} 人`);
   }
 
   const assignments = Array.isArray(payload?.assignments) ? payload.assignments : [];
@@ -100,7 +101,7 @@ export async function debugSetRoles(
   if (!roles.every(Boolean)) return ctx.err(socket, '测试身份配置不完整');
 
   const assignedRoles = roles as Role[];
-  const expectedRoles = buildRoleList(room.config.playerCount, room.config);
+  const expectedRoles = buildRoleList(room.players.length, room.config);
   if (!sameRoleMultiset(assignedRoles, expectedRoles)) {
     return ctx.err(socket, '测试身份必须和当前人数/扩展的角色池一致');
   }

@@ -55,7 +55,7 @@ export default function Register() {
         } else if (intent === 'join') {
           Taro.redirectTo({ url: `/pages/room/index?mode=join&roomId=${roomId}` })
         } else {
-          Taro.redirectTo({ url: '/pages/create/index' })
+          Taro.redirectTo({ url: `/pages/create/index?gameMode=${router.params.gameMode === 'expansion' ? 'expansion' : 'base'}` })
         }
       }, 800)
       

@@ -32,16 +32,18 @@ Screens need to cover mode selection, login/profile, lobby, private role informa
 - A shared invitation opens the target room; after any required login, the original join flow resumes.
 - Check room existence, capacity, and phase. Clearly explain when a room is full, invalid, or already in progress.
 - New players cannot join after a game starts; existing participants can restore their sessions.
-- Removed players may rejoin the lobby through a shared invitation. Banning is not supported.
+- Removed players return directly to the home screen with a removal notice. They may rejoin the lobby through a shared invitation. Banning is not supported.
 - A nickname is required to identify players; an avatar is optional (proposal).
 
 ### 3.2 Lobby and Host
 
 - Everyone can see the mode, player count, player list, online status, and readiness.
+- No target player count is selected at creation. Both modes accept up to ten players; roles and quest sizes use the actual population at game start.
 - The host does not need to ready up. Once all other players are ready and the player count is valid, the host starts manually.
-- The server revalidates permissions, player count, readiness, and online status. Requiring everyone to be online at game start is proposed.
+- The server revalidates permissions, player count, readiness, and online status. Everyone must be online at game start.
 - The host can remove other players in the lobby, but cannot kick players during a game.
 - Other players can voluntarily leave the lobby. If the host leaves, ownership passes to the next online player in seat order. An empty room closes.
+- In the lobby, a disconnected host keeps ownership for 60 seconds. Rejoining within that period cancels the deadline; otherwise ownership passes to the first online player in seat order. Active-game disconnection is a separate flow.
 - If only disconnected players remain and no online successor exists, retain the room for reconnection until expiry. Keep the existing policy: the room expires two hours after its last state save; each save resets that timer. Communicate this limit to players. A server restart does not restore the room.
 - Since the mode cannot change, no readiness reset after changing expansion settings is needed.
 

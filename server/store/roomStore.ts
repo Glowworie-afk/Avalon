@@ -35,7 +35,7 @@ export async function getRoom(roomId: string): Promise<Room | null> {
 
 export async function saveRoom(room: Room): Promise<void> {
   const g = room.game
-  const signature = JSON.stringify([room.status, room.config, g?.phase, g?.round, g?.leaderSeat, g?.rejectCount, g?.proposedTeam])
+  const signature = JSON.stringify([room.status, room.config, room.status === 'waiting' ? room.players.map(p => p.openid) : null, room.hostOpenid, g?.phase, g?.round, g?.leaderSeat, g?.rejectCount, g?.proposedTeam])
   const previous = boundaries.get(room.roomId)
   // Votes within one window share a token; phase changes and new games cannot reuse it.
   if (!room.actionId || previous?.signature !== signature || previous?.game !== g) room.actionId = randomUUID()

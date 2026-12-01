@@ -220,6 +220,7 @@ page {
 
     // 底部按钮区
     .footer {
+      .lobby-actions { display: flex; gap: 20px; margin-bottom: 20px; }
       padding: 32px 48px calc(48px + env(safe-area-inset-bottom));
       background: linear-gradient(to top, #0f172a 60%, transparent);
 

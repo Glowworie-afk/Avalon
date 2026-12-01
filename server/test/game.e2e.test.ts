@@ -359,7 +359,7 @@ test('湖中仙女查验结果只发给持有者，并在查验后进入下一�
 
   const host = new Client(signToken('p0'));
   await host.open();
-  host.send(ClientEvent.CREATE_ROOM, { config: { playerCount: 7, useLadyOfLake: true } });
+  host.send(ClientEvent.CREATE_ROOM, { config: { playerCount: 7, useLadyOfLake: true, useLancelot: true } });
   const roomId = roomOf(await host.waitFor(isType(ServerEvent.ROOM_UPDATE))).roomId;
 
   const clients = [host];
