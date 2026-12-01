@@ -66,6 +66,7 @@ export interface CreateRoomPayload {
 }
 
 export interface JoinRoomPayload {
+  switchFrom?: { roomId: string; actionId: string }
   roomId: string
 }
 
@@ -90,6 +91,9 @@ export interface RoleInfoPayload {
 }
 
 export interface ErrorPayload {
+  code?: 'ROOM_CONFLICT'
+  targetRoomId?: string
+  currentRoom?: PublicRoom
   message: string
 }
 

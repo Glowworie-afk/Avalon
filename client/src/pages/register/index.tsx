@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Button, Input, Image } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
+import { ensureLogin } from '../../utils/auth'
+import { invitationPath } from '../../utils/invitation'
 import { saveProfile, getProfile } from '../../utils/profile'
 import './index.scss'
 
@@ -23,7 +25,7 @@ export default function Register() {
 
   // 页面加载时，尝试获取已有信息（用于 'edit' 模式回显）
   useEffect(() => {
-    getProfile().then(profile => {
+    ensureLogin().then(() => getProfile()).then(profile => {
       if (profile) {
         setNickname(profile.nickname || '')
         setAvatarUrl(profile.avatarUrl || '')
@@ -37,6 +39,7 @@ export default function Register() {
   const onChooseAvatar = (e: any) => setAvatarUrl(e.detail.avatarUrl)
 
   const submit = async () => {
+    if (saving) return
     const name = nickname.trim()
     if (!name) {
       Taro.showToast({ title: '总得有个代号吧，勇士', icon: 'none' })
@@ -45,20 +48,14 @@ export default function Register() {
 
     setSaving(true)
     try {
+      if (intent === 'join') invitationPath(roomId)
+      await ensureLogin()
       await saveProfile({ nickname: name, avatarUrl })
       Taro.showToast({ title: '保存成功', icon: 'success' })
       
-      // 延迟一点跳转，让用户看清成功提示
-      setTimeout(() => {
-        if (intent === 'edit') {
-          Taro.navigateBack() // 修改模式：直接返回首页
-        } else if (intent === 'join') {
-          Taro.redirectTo({ url: `/pages/room/index?mode=join&roomId=${roomId}` })
-        } else {
-          Taro.redirectTo({ url: `/pages/create/index?gameMode=${router.params.gameMode === 'expansion' ? 'expansion' : 'base'}` })
-        }
-      }, 800)
-      
+      if (intent === 'edit') await Taro.navigateBack()
+      else if (intent === 'join') await Taro.redirectTo({ url: invitationPath(roomId) })
+      else await Taro.redirectTo({ url: `/pages/create/index?gameMode=${router.params.gameMode === 'expansion' ? 'expansion' : 'base'}` })
     } catch (e: any) {
       Taro.showToast({ title: e?.message || '保存失败', icon: 'none' })
     } finally {
@@ -72,7 +69,7 @@ export default function Register() {
     <View className='register'>
       <View className='header-section'>
         <Text className='reg-title'>{intent === 'edit' ? '修改资料' : '建立档案'}</Text>
-        <Text className='reg-subtitle'>获取属于你的阿瓦隆通行证</Text>
+        <Text className='reg-subtitle'>使用微信昵称或填写游戏昵称，头像可跳过</Text>
       </View>
 
       <Button 
@@ -95,16 +92,16 @@ export default function Register() {
         <Input
           className='nickname-input'
           type='nickname'
-          placeholder='在此输入或一键获取'
+          placeholder='点击选择微信昵称，或输入游戏昵称'
           placeholderTextColor='#475569'
-          maxlength={8}
+          maxlength={20}
           value={nickname}
           onInput={(e) => setNickname(e.detail.value)}
           onBlur={(e) => setNickname(e.detail.value)}
         />
       </View>
 
-      <Button className='submit-btn' loading={saving} onClick={submit}>
+      <Button className='submit-btn' disabled={saving} loading={saving} onClick={submit}>
         {intent === 'edit' ? '保存更改' : '准备就绪'}
       </Button>
     </View>

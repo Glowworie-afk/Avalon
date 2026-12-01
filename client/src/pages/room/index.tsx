@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { View, Text, Button, Image } from '@tarojs/components'
-import Taro, { useRouter, useShareAppMessage } from '@tarojs/taro'
+import Taro, { useRouter, useShareAppMessage, useDidHide, useDidShow } from '@tarojs/taro'
 import { ensureSocket, sendMessage, onMessage } from '../../utils/socket'
 import { ensureLogin, whoAmI } from '../../utils/auth'
+import { invitationPath, prepareInvitation } from '../../utils/invitation'
 import { getProfile } from '../../utils/profile'
 import RoleDeal from '../../components/RoleDeal'
 import GameBoard from '../../components/GameBoard'
@@ -28,6 +29,12 @@ import './index.scss'
 export default function Room() {
   const router = useRouter()
   const mode = router.params.mode ?? 'join'
+  const targetRoomId = router.params.roomId
+  const lan = router.params.lan
+  const lake = router.params.lake
+  const visible = useRef(true)
+  useDidHide(() => { visible.current = false })
+  useDidShow(() => { visible.current = true })
 
   const [room, setRoom] = useState<PublicRoom | null>(null)
   const [myOpenid, setMyOpenid] = useState('')
@@ -51,33 +58,47 @@ export default function Room() {
   useShareAppMessage(() => ({
     title: '快来玩阿瓦隆！点我直接加入房间',
     path: roomIdRef.current
-      ? `/pages/room/index?mode=join&roomId=${roomIdRef.current}`
+      ? invitationPath(roomIdRef.current)
       : '/pages/index/index',
   }))
 
   useEffect(() => {
     let unsub = () => {}
+    let cancelled = false
+    let waiting = true
+    let confirming = false
+    let invitationId = ''
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const armTimeout = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { if (!cancelled && waiting) setError('加入房间超时，请返回首页后重新打开邀请') }, 10000)
+    }
     ;(async () => {
       try {
-        await ensureLogin()
         if (mode === 'join') {
-          const profile = await getProfile()
-          if (!profile) {
-            Taro.redirectTo({
-              url: `/pages/register/index?intent=join&roomId=${router.params.roomId}`,
-            })
+          const invitation = await prepareInvitation(targetRoomId, ensureLogin, getProfile)
+          if (cancelled) return
+          invitationId = invitation.roomId
+          if (invitation.needsNickname) {
+            await Taro.redirectTo({ url: invitationPath(invitationId, true) })
             return
           }
-        }
+        } else { await ensureLogin() }
+        if (cancelled) return
         setMyOpenid(await whoAmI())
         await ensureSocket()
+        if (cancelled) return
         unsub = onMessage((msg) => {
+          if (cancelled || !visible.current) return
           if (msg.type === ServerEvent.ROOM_UPDATE) {
             const r = (msg.payload as RoomUpdatePayload).room
+            if (mode === 'join' && r.roomId !== invitationId) return
+            waiting = false
+            clearTimeout(timer)
             roomIdRef.current = r.roomId
             setRoom(r)
             setError('')
-          } else if (msg.type === ServerEvent.ROOM_LEFT) {
+          } else if (msg.type === ServerEvent.ROOM_LEFT && roomIdRef.current) {
             setLeaving(false)
             setRoom(null)
             roomIdRef.current = ''
@@ -87,9 +108,25 @@ export default function Room() {
               Taro.reLaunch({ url: '/pages/index/index' })
             }
           } else if (msg.type === ServerEvent.ERROR) {
+            clearTimeout(timer)
+            const failure = msg.payload as ErrorPayload
+            if (failure.code === 'ROOM_CONFLICT' && failure.currentRoom && failure.targetRoomId === invitationId) {
+              if (confirming) return
+              confirming = true
+              const previous = failure.currentRoom
+              Taro.showModal({ title: '切换房间', content: '是否退出当前大厅并加入好友邀请的房间？' }).then(result => {
+                if (cancelled || !visible.current) return
+                if (!result.confirm) { setError('已取消换房，你仍在原大厅'); return }
+                armTimeout()
+                sendMessage(ClientEvent.JOIN_ROOM, { roomId: invitationId, switchFrom: { roomId: previous.roomId, actionId: previous.actionId } })
+              }).catch(() => { if (!cancelled) setError('未能完成换房，请返回首页后重新打开邀请') })
+                .finally(() => { confirming = false })
+              return
+            }
             setLeaving(false)
-            setError((msg.payload as ErrorPayload).message)
-            Taro.showToast({ title: (msg.payload as ErrorPayload).message, icon: 'none' })
+            setError(failure.message)
+          } else if (!roomIdRef.current) {
+            return
           } else if (msg.type === ServerEvent.GAME_STARTED) {
             Taro.showToast({ title: '游戏开始', icon: 'none' })
           } else if (msg.type === ServerEvent.ROLE_INFO) {
@@ -104,23 +141,26 @@ export default function Room() {
           }
         })
 
+        armTimeout()
         if (mode === 'create') {
           const config: GameConfig = {
-            playerCount: router.params.lan === '1' ? 7 : 5,
-            useLancelot: router.params.lan === '1',
-            useLadyOfLake: router.params.lake === '1',
+            playerCount: lan === '1' ? 7 : 5,
+            useLancelot: lan === '1',
+            useLadyOfLake: lake === '1',
           }
           sendMessage(ClientEvent.CREATE_ROOM, { config })
         } else {
-          sendMessage(ClientEvent.JOIN_ROOM, { roomId: router.params.roomId })
+          sendMessage(ClientEvent.JOIN_ROOM, { roomId: invitationId })
         }
       } catch (e: any) {
+        if (cancelled) return
+        clearTimeout(timer)
         setError(e?.message || '连接失败')
         Taro.showToast({ title: e?.message || '连接失败', icon: 'none' })
       }
     })()
-    return () => unsub()
-  }, [mode, router.params])
+    return () => { cancelled = true; clearTimeout(timer); unsub() }
+  }, [mode, targetRoomId, lan, lake])
 
   useEffect(() => {
     if (!room || room.status !== 'waiting' || room.players.length < (room.config.useLancelot ? 7 : 5)) return

@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro';
-import { request, setToken, getToken, clearToken } from './request';
+import { request, setToken, getToken, clearToken, RequestError } from './request';
 
 /**
  * 登录流程（客户端这一半）：
@@ -36,12 +36,20 @@ export async function login(): Promise<LoginResult> {
 }
 
 /**
- * 确保已登录：本地有 token 就直接用，没有就走一次登录。
+ * 确保已登录：验证已有 token，仅在 401 时重新登录；并发调用复用同一流程。
  * 适合在 App 启动时调用。
  */
-export async function ensureLogin(): Promise<void> {
-  if (getToken()) return;
-  await login();
+let pendingLogin: Promise<void> | null = null;
+export function ensureLogin(): Promise<void> {
+  if (pendingLogin) return pendingLogin;
+  pendingLogin = (async () => {
+    if (getToken()) {
+      try { await whoAmI(); return; }
+      catch (error) { if (!(error instanceof RequestError) || error.status !== 401) throw error; }
+    }
+    await login();
+  })().finally(() => { pendingLogin = null; });
+  return pendingLogin;
 }
 
 /** 查询当前登录用户的 openid（受保护接口，token 有效才返回） */

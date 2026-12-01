@@ -33,7 +33,9 @@ Screens need to cover mode selection, login/profile, lobby, private role informa
 - Check room existence, capacity, and phase. Clearly explain when a room is full, invalid, or already in progress.
 - New players cannot join after a game starts; existing participants can restore their sessions.
 - Removed players return directly to the home screen with a removal notice. They may rejoin the lobby through a shared invitation. Banning is not supported.
-- A nickname is required to identify players; an avatar is optional (proposal).
+- A nickname is required; an avatar is optional. New players choose their WeChat nickname through the native nickname input or type a game nickname, then continue to the original invitation. Nicknames are not obtained silently.
+- When an invitation targets another room, ask for confirmation before leaving the existing lobby. The server checks both rooms again before switching. Participants in an active game cannot switch.
+- Invalid, missing, full or already-started invitations show a specific error and a Return Home action. Existing participants are restored rather than treated as new joiners.
 
 ### 3.2 Lobby and Host
 

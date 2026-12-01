@@ -95,3 +95,22 @@ test('WeChat login handles success, rejection, and upstream errors without live 
     Object.assign(config, { mockLogin: previous });
   }
 });
+
+test('fresh WeChat codes keep the same identity and optional-avatar profile', async t => {
+  const previous = config.mockLogin;
+  Object.assign(config, { mockLogin: false });
+  try {
+    const codes: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: URL) => {
+      codes.push(url.searchParams.get('js_code')!);
+      return new Response(JSON.stringify({ openid: 'stable-wechat-user' }));
+    });
+    const first = await request('login', 'POST', { code: 'first&not=a-query' });
+    const saved = await request('profile', 'POST', { nickname: '微信名字', avatarUrl: '' }, first.body.token);
+    assert.equal(saved.status, 200);
+    const again = await request('login', 'POST', { code: 'fresh-code' });
+    assert.equal(first.body.openid, again.body.openid);
+    assert.deepEqual(codes, ['first&not=a-query', 'fresh-code']);
+    assert.deepEqual((await request('profile', 'GET', undefined, again.body.token)).body.profile, { nickname: '微信名字', avatarUrl: '' });
+  } finally { Object.assign(config, { mockLogin: previous }); }
+});

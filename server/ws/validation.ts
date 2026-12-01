@@ -16,7 +16,8 @@ export function validClientMessage(value: unknown): value is Message {
   switch (value.type) {
     case ClientEvent.CREATE_ROOM: return p.config === undefined || config(p.config);
     case ClientEvent.UPDATE_CONFIG: return config(p.config);
-    case ClientEvent.JOIN_ROOM: return text(p.roomId);
+    case ClientEvent.JOIN_ROOM: return text(p.roomId) && (p.switchFrom === undefined ||
+      (record(p.switchFrom) && text(p.switchFrom.roomId) && text(p.switchFrom.actionId)));
     case ClientEvent.PROPOSE_TEAM: return Array.isArray(p.seats) && p.seats.length <= MAX_PLAYERS &&
       p.seats.every(seat => Number.isInteger(seat) && seat >= 0 && seat < MAX_PLAYERS) && new Set(p.seats).size === p.seats.length;
     case ClientEvent.VOTE: return typeof p.approve === 'boolean';
