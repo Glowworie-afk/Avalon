@@ -43,7 +43,7 @@ export type GamePhase =
   | 'over' // 结束
 
 export interface GameConfig {
-  playerCount: number // 目标人数 5–10，决定房间容量与发牌时的角色构成
+  playerCount: number // 开局时的实际人数；大厅容量固定为 10
   useLancelot: boolean
   useLadyOfLake: boolean
 }
@@ -82,7 +82,9 @@ export interface GameState {
 }
 
 export interface Room {
+  actionId?: string // Server-generated action window; changes on game/phase/config changes.
   roomId: string // 房间码
+  hostReconnectDeadline?: number // Lobby host grace period, epoch milliseconds.
   hostOpenid: string
   players: Player[]
   status: RoomStatus
@@ -116,7 +118,9 @@ export interface PublicGameState {
 }
 
 export interface PublicRoom {
+  actionId?: string
   roomId: string
+  hostReconnectDeadline?: number // Lobby host grace period, epoch milliseconds.
   hostOpenid: string
   players: PublicPlayer[]
   status: RoomStatus
@@ -167,8 +171,10 @@ export function toPublicGameState(g: GameState): PublicGameState {
 
 export function toPublicRoom(room: Room): PublicRoom {
   return {
+    ...(room.actionId ? { actionId: room.actionId } : {}),
     roomId: room.roomId,
     hostOpenid: room.hostOpenid,
+    ...(room.hostReconnectDeadline !== undefined ? { hostReconnectDeadline: room.hostReconnectDeadline } : {}),
     players: room.players.map(toPublicPlayer),
     status: room.status,
     config: room.config,

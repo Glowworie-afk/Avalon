@@ -36,14 +36,21 @@ beforeEach(async () => {
 
 class Client {
   private ws: WebSocket;
+  private context: Message['context'];
   private buffer: Message[] = [];
   private seen: Message[] = [];
+  private room?: PublicRoom;
   private waiters: { pred: (m: Message) => boolean; resolve: (m: Message) => void }[] = [];
 
   constructor(token: string) {
     this.ws = new WebSocket(`ws://localhost:${port}?token=${token}`);
     this.ws.on('message', (raw) => {
       const msg = JSON.parse(raw.toString()) as Message;
+      if (msg.type === ServerEvent.ROOM_UPDATE) {
+        const r = (msg.payload as { room: PublicRoom }).room;
+        this.room = r;
+        this.context = { roomId: r.roomId, actionId: r.actionId! };
+      }
       this.seen.push(msg);
       const idx = this.waiters.findIndex((w) => w.pred(msg));
       if (idx >= 0) this.waiters.splice(idx, 1)[0]!.resolve(msg);
@@ -57,7 +64,7 @@ class Client {
     });
   }
   send(type: string, payload: unknown): void {
-    this.ws.send(JSON.stringify(makeMessage(type as never, payload)));
+    this.ws.send(JSON.stringify({ ...makeMessage(type as never, payload), context: this.context }));
   }
   waitFor(pred: (m: Message) => boolean, timeout = 2000): Promise<Message> {
     const idx = this.buffer.findIndex(pred);
@@ -66,6 +73,16 @@ class Client {
       const timer = setTimeout(() => reject(new Error('等待消息超时')), timeout);
       this.waiters.push({ pred, resolve: (m) => { clearTimeout(timer); resolve(m); } });
     });
+  }
+  async phase(phase: string, round?: number, rejects?: number): Promise<void> {
+    const matches = () => this.room?.game?.phase === phase &&
+      (round === undefined || this.room.game.round === round) &&
+      (rejects === undefined || this.room.game.rejectCount === rejects);
+    const deadline = Date.now() + 2000;
+    while (!matches()) {
+      if (Date.now() > deadline) throw new Error(`Waiting for ${phase}`);
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
   }
   messages(): Message[] { return [...this.seen]; }
   close(): void { this.ws.close(); }
@@ -87,6 +104,7 @@ test('START_GAME 私密下发身份：每人只收到自己的 ROLE_INFO，ROOM_
     const c = new Client(signToken(`p${i}`));
     await c.open();
     c.send(ClientEvent.JOIN_ROOM, { roomId });
+    await c.waitFor(isType(ServerEvent.ROOM_UPDATE));
     c.send(ClientEvent.TOGGLE_READY, {});
     clients.push(c);
   }
@@ -143,6 +161,7 @@ test('7 人局真实发牌，重连后仍能重新收到自己的 ROLE_INFO', as
     const c = new Client(signToken(`p${i}`));
     await c.open();
     c.send(ClientEvent.JOIN_ROOM, { roomId });
+    await c.waitFor(isType(ServerEvent.ROOM_UPDATE));
     c.send(ClientEvent.TOGGLE_READY, {});
     clients.push(c);
   }
@@ -188,6 +207,7 @@ test('5 人开局 → 队长组队 → 全员赞成 → 提案通过', async () 
     const c = new Client(signToken(`p${i}`));
     await c.open();
     c.send(ClientEvent.JOIN_ROOM, { roomId });
+    await c.waitFor(isType(ServerEvent.ROOM_UPDATE));
     c.send(ClientEvent.TOGGLE_READY, {});
     guests.push(c);
   }
@@ -216,6 +236,7 @@ test('5 人开局 → 队长组队 → 全员赞成 → 提案通过', async () 
   );
   assert.deepEqual(voting.game!.proposedTeam, [0, 1]);
 
+  await Promise.all([host, ...guests].map(c => c.phase('voting')));
   // 全员赞成
   host.send(ClientEvent.VOTE, { approve: true });
   for (const g of guests) g.send(ClientEvent.VOTE, { approve: true });
@@ -225,6 +246,7 @@ test('5 人开局 → 队长组队 → 全员赞成 → 提案通过', async () 
   assert.equal(result.votes.length, 5);
   assert.ok(result.votes.every((v) => v.approve));
 
+  await Promise.all([host, ...guests].map(c => c.phase('quest')));
   host.send(ClientEvent.QUEST_ACTION, { fail: false });
   guests[0]!.send(ClientEvent.QUEST_ACTION, { fail: false });
   const quest = (await host.waitFor(isType(ServerEvent.QUEST_RESULT))).payload as QuestResultPayload;
@@ -254,6 +276,7 @@ test('5 人开局 → 非队长组队被拒', async () => {
     const c = new Client(signToken(`p${i}`));
     await c.open();
     c.send(ClientEvent.JOIN_ROOM, { roomId });
+    await c.waitFor(isType(ServerEvent.ROOM_UPDATE));
     c.send(ClientEvent.TOGGLE_READY, {});
     guests.push(c);
   }
@@ -267,6 +290,7 @@ test('5 人开局 → 非队长组队被拒', async () => {
 
   // 非队长 p1 试图组队
   const g1 = guests[0]!;
+  await g1.phase('team_building');
   g1.send(ClientEvent.PROPOSE_TEAM, { seats: [0, 1] });
   const e = await g1.waitFor(isType(ServerEvent.ERROR));
   assert.match((e.payload as { message: string }).message, /只有队长/);
@@ -289,6 +313,7 @@ test('两次否决后，第三次队长提案通过 WebSocket 强制进入任务
     const c = new Client(signToken(`p${i}`));
     await c.open();
     c.send(ClientEvent.JOIN_ROOM, { roomId });
+    await c.waitFor(isType(ServerEvent.ROOM_UPDATE));
     c.send(ClientEvent.TOGGLE_READY, {});
     clients.push(c);
   }
@@ -303,8 +328,10 @@ test('两次否决后，第三次队长提案通过 WebSocket 强制进入任务
   await host.waitFor((m) => m.type === ServerEvent.ROOM_UPDATE && roomOf(m).status === 'playing');
 
   for (let i = 0; i < 2; i++) {
+    await clients[i]!.phase('team_building', 1, i);
     clients[i]!.send(ClientEvent.PROPOSE_TEAM, { seats: [0, 1] });
     await host.waitFor(isType(ServerEvent.PHASE_CHANGE));
+    await Promise.all(clients.map(c => c.phase('voting')));
     for (const c of clients) c.send(ClientEvent.VOTE, { approve: false });
     const result = (await host.waitFor(isType(ServerEvent.VOTE_RESULT))).payload as VoteResultPayload;
     assert.equal(result.approved, false);
@@ -316,6 +343,7 @@ test('两次否决后，第三次队长提案通过 WebSocket 强制进入任务
     assert.equal(afterReject.game!.leaderSeat, i + 1);
   }
 
+  await clients[2]!.phase('team_building', 1, 2);
   clients[2]!.send(ClientEvent.PROPOSE_TEAM, { seats: [0, 1] });
   const forced = roomOf(
     await host.waitFor((m) => m.type === ServerEvent.ROOM_UPDATE && roomOf(m).game?.phase === 'quest'),
@@ -331,7 +359,7 @@ test('湖中仙女查验结果只发给持有者，并在查验后进入下一�
 
   const host = new Client(signToken('p0'));
   await host.open();
-  host.send(ClientEvent.CREATE_ROOM, { config: { playerCount: 7, useLadyOfLake: true } });
+  host.send(ClientEvent.CREATE_ROOM, { config: { playerCount: 7, useLadyOfLake: true, useLancelot: true } });
   const roomId = roomOf(await host.waitFor(isType(ServerEvent.ROOM_UPDATE))).roomId;
 
   const clients = [host];
@@ -339,6 +367,7 @@ test('湖中仙女查验结果只发给持有者，并在查验后进入下一�
     const c = new Client(signToken(`p${i}`));
     await c.open();
     c.send(ClientEvent.JOIN_ROOM, { roomId });
+    await c.waitFor(isType(ServerEvent.ROOM_UPDATE));
     c.send(ClientEvent.TOGGLE_READY, {});
     clients.push(c);
   }
@@ -360,11 +389,14 @@ test('湖中仙女查验结果只发给持有者，并在查验后进入下一�
   assert.ok(badTargetIndex > 0, '应能找到一个非持有者坏人用于查验');
 
   for (let round = 1; round <= 2; round++) {
+    await clients[round - 1]!.phase('team_building', round);
     clients[round - 1]!.send(ClientEvent.PROPOSE_TEAM, { seats: round === 1 ? [0, 1] : [0, 1, 2] });
     await host.waitFor(isType(ServerEvent.PHASE_CHANGE));
+    await Promise.all(clients.map(c => c.phase('voting')));
     for (const c of clients) c.send(ClientEvent.VOTE, { approve: true });
     const vote = (await host.waitFor(isType(ServerEvent.VOTE_RESULT))).payload as VoteResultPayload;
     assert.equal(vote.approved, true);
+    await Promise.all(clients.map(c => c.phase('quest', round)));
     host.send(ClientEvent.QUEST_ACTION, { fail: false });
     clients[1]!.send(ClientEvent.QUEST_ACTION, { fail: false });
     if (round === 2) clients[2]!.send(ClientEvent.QUEST_ACTION, { fail: false });

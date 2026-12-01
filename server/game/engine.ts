@@ -220,8 +220,8 @@ import {
     if (!g.proposedTeam.includes(player.seat)) return { ok: false, error: '你不在本轮任务队伍中' }
     if (g.questActions[openid] !== undefined) return { ok: false, error: '你已经提交过任务牌了' }
   
-    // 好人不能出失败牌；即使客户端伪造 fail=true，服务端也按成功牌记。
-    g.questActions[openid] = fail && player.team === 'evil' ? 'fail' : 'success'
+    if (fail && player.team !== 'evil') return { ok: false, error: '好人不能提交失败牌' }
+    g.questActions[openid] = fail ? 'fail' : 'success'
   
     if (Object.keys(g.questActions).length < g.proposedTeam.length) {
       return { ok: true, tally: { status: 'pending' } }

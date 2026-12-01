@@ -175,14 +175,17 @@ test('任务执行：队员提交后结算，并进入下一轮组队', () => {
   assert.deepEqual(room.game!.questResults, ['fail']);
 });
 
-test('任务执行：好人伪造失败牌也会被服务端按成功处理', () => {
+test('任务执行：拒绝好人伪造的失败牌且不改状态', () => {
   const room = makeRoom(5);
   room.players.forEach((p) => { p.team = 'good'; });
   initGame(room);
   proposeTeam(room, 'p0', [0, 1]);
   for (const p of room.players) castVote(room, p.openid, true);
-  submitQuestAction(room, 'p0', true);
-  const last = submitQuestAction(room, 'p1', true);
+  const before = JSON.stringify(room);
+  assert.equal(submitQuestAction(room, 'p0', true).ok, false);
+  assert.equal(JSON.stringify(room), before);
+  submitQuestAction(room, 'p0', false);
+  const last = submitQuestAction(room, 'p1', false);
   assert.equal(last.ok, true);
   if (!last.ok || last.tally.status !== 'resolved') throw new Error('unreachable');
   assert.equal(last.tally.result, 'success');

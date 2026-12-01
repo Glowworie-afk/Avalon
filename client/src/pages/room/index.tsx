@@ -38,6 +38,15 @@ export default function Room() {
   const [dealDone, setDealDone] = useState(false)
   const [debugRoles, setDebugRoles] = useState<Record<string, Role>>({})
   const roomIdRef = useRef('')
+  const [error, setError] = useState('')
+  const [now, setNow] = useState(Date.now())
+  const [leaving, setLeaving] = useState(false)
+
+  useEffect(() => {
+    if (!room?.hostReconnectDeadline) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [room?.hostReconnectDeadline])
 
   useShareAppMessage(() => ({
     title: '快来玩阿瓦隆！点我直接加入房间',
@@ -67,7 +76,19 @@ export default function Room() {
             const r = (msg.payload as RoomUpdatePayload).room
             roomIdRef.current = r.roomId
             setRoom(r)
+            setError('')
+          } else if (msg.type === ServerEvent.ROOM_LEFT) {
+            setLeaving(false)
+            setRoom(null)
+            roomIdRef.current = ''
+            if ((msg.payload as { reason: string }).reason === 'removed') {
+              Taro.reLaunch({ url: '/pages/index/index?notice=removed' })
+            } else {
+              Taro.reLaunch({ url: '/pages/index/index' })
+            }
           } else if (msg.type === ServerEvent.ERROR) {
+            setLeaving(false)
+            setError((msg.payload as ErrorPayload).message)
             Taro.showToast({ title: (msg.payload as ErrorPayload).message, icon: 'none' })
           } else if (msg.type === ServerEvent.GAME_STARTED) {
             Taro.showToast({ title: '游戏开始', icon: 'none' })
@@ -85,7 +106,7 @@ export default function Room() {
 
         if (mode === 'create') {
           const config: GameConfig = {
-            playerCount: Number(router.params.pc ?? 5),
+            playerCount: router.params.lan === '1' ? 7 : 5,
             useLancelot: router.params.lan === '1',
             useLadyOfLake: router.params.lake === '1',
           }
@@ -94,6 +115,7 @@ export default function Room() {
           sendMessage(ClientEvent.JOIN_ROOM, { roomId: router.params.roomId })
         }
       } catch (e: any) {
+        setError(e?.message || '连接失败')
         Taro.showToast({ title: e?.message || '连接失败', icon: 'none' })
       }
     })()
@@ -101,9 +123,9 @@ export default function Room() {
   }, [mode, router.params])
 
   useEffect(() => {
-    if (!room || room.status !== 'waiting') return
+    if (!room || room.status !== 'waiting' || room.players.length < (room.config.useLancelot ? 7 : 5)) return
 
-    const rolePool = buildRoleList(room.config.playerCount, room.config)
+    const rolePool = buildRoleList(room.players.length, room.config)
     if (rolePool.length !== room.players.length) return
 
     setDebugRoles((prev) => {
@@ -121,13 +143,14 @@ export default function Room() {
 
   const me = room?.players.find((p) => p.openid === myOpenid)
   const isHost = !!me?.isHost
-  const total = room?.config.playerCount ?? 0
+  const total = 10
+  const minimum = room?.config.useLancelot ? 7 : 5
   const joined = room?.players.length ?? 0
 
-  const roleOptions = room ? buildRoleList(room.config.playerCount, room.config) : []
-  const showDebugRolePicker = isHost && joined === total && roleOptions.length === joined && room?.status === 'waiting'
+  const roleOptions = room && joined >= minimum ? buildRoleList(room.players.length, room.config) : []
+  const showDebugRolePicker = process.env.NODE_ENV === 'development' && isHost && joined >= minimum && roleOptions.length === joined && room?.status === 'waiting'
 
-  const toggleReady = () => sendMessage(ClientEvent.TOGGLE_READY, {})
+  const toggleReady = () => sendMessage(ClientEvent.TOGGLE_READY, {}, room)
   const startGame = () => {
     if (showDebugRolePicker) {
       sendMessage(ClientEvent.DEBUG_SET_ROLES, {
@@ -135,22 +158,23 @@ export default function Room() {
           openid: p.openid,
           role: debugRoles[p.openid] ?? roleOptions[p.seat]!,
         })),
-      })
+      }, room)
     }
-    sendMessage(ClientEvent.START_GAME, {})
+    sendMessage(ClientEvent.START_GAME, {}, room)
   }
-  const debugFillBots = () => sendMessage(ClientEvent.DEBUG_FILL_BOTS, {})
+  const debugFillBots = () => sendMessage(ClientEvent.DEBUG_FILL_BOTS, {}, room)
 
   const leave = () => {
-    sendMessage(ClientEvent.LEAVE_ROOM, {})
-    Taro.navigateBack().catch(() => Taro.reLaunch({ url: '/pages/index/index' }))
+    sendMessage(ClientEvent.LEAVE_ROOM, {}, room)
+    setLeaving(true)
   }
 
   if (!room) {
     return (
       <View className='room-page loading'>
         <Text className='loading-icon'>🛡️</Text>
-        <Text>集结骑士中…</Text>
+        <Text>{error || '集结骑士中…'}</Text>
+        {error && <Button onClick={() => Taro.reLaunch({ url: '/pages/index/index' })}>返回首页</Button>}
       </View>
     )
   }
@@ -176,16 +200,19 @@ export default function Room() {
     )
   }
 
-  const canStart = isHost && joined === total && room.players.every((p) => p.isReady)
+  const canStart = isHost && joined >= minimum && joined <= total && room.players.every((p) => p.connected && (p.isHost || p.isReady))
   const emptySlots = Array.from({ length: total - joined })
 
   return (
     <View className='room-page'>
       <View className='content'>
+        {error && <Text>{error}</Text>}
+        {room.hostReconnectDeadline && <Text>房主离线，等待重连：{Math.max(0, Math.ceil((room.hostReconnectDeadline - now) / 1000))} 秒</Text>}
         <View className='room-summary'>
+          <Text>{room.config.useLancelot ? '扩展局 · 兰斯洛特 + 湖中仙女' : '基础局'} · 模式固定</Text>
           <Text className='status-text'>等待骑士入座 ({joined}/{total})</Text>
           <View className='tags'>
-            <Text className='tag'>{total} 人局</Text>
+            <Text className='tag'>{minimum}–10 人</Text>
             {room.config.useLadyOfLake && <Text className='tag highlight'>湖中仙女</Text>}
             {room.config.useLancelot && <Text className='tag highlight'>兰斯洛特</Text>}
           </View>
@@ -204,8 +231,12 @@ export default function Room() {
               </View>
               <Text className='nickname'>{p.nickname}</Text>
               <Text className={`status-badge ${p.isReady ? 'ready' : 'waiting'}`}>
-                {p.isReady ? '已准备' : '未准备'}
+                {!p.connected ? '离线' : p.isHost ? '房主 · 无需准备' : p.isReady ? '已准备' : '未准备'}
               </Text>
+              {isHost && !p.isHost && <Button size='mini' onClick={async () => {
+                const result = await Taro.showModal({ title: '移除玩家', content: `将 ${p.nickname} 移出大厅？对方仍可通过邀请加入。` })
+                if (result.confirm) sendMessage(ClientEvent.REMOVE_PLAYER, { targetOpenid: p.openid }, room)
+              }}>移除</Button>}
             </View>
           ))}
 
@@ -231,11 +262,15 @@ export default function Room() {
       </View>
 
       <View className='footer'>
+        <View className='lobby-actions'>
+          <Button className='btn-secondary' openType='share'>邀请好友</Button>
+          <Button className='btn-secondary' disabled={leaving} onClick={leave}>{leaving ? '正在退出…' : '退出房间'}</Button>
+        </View>
         {isHost ? (
           <View className='host-actions'>
-            <Button className='btn-secondary' disabled={joined === total} onClick={debugFillBots}>
+            {process.env.NODE_ENV === 'development' && <Button className='btn-secondary' disabled={joined >= minimum} onClick={debugFillBots}>
               补齐测试玩家
-            </Button>
+            </Button>}
             <Button className='btn-main' disabled={!canStart} onClick={startGame}>
               开始游戏 ({joined}/{total})
             </Button>

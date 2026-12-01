@@ -1,10 +1,10 @@
 .index-page {
-    height: 100vh;
+    min-height: 100vh;
     background-color: #0f172a; // 深邃石板黑
     display: flex;
     flex-direction: column;
     position: relative;
-    overflow: hidden;
+    overflow-x: hidden;
     color: #e2e8f0;
   
     // 1. 左上角头像 (适配刘海屏安全区域)
@@ -152,6 +152,7 @@
   
     // 3. 底部建房按钮区
     .bottom-area {
+      .create-btn + .create-btn { margin-top: 20px; }
       padding: 40px 48px 80px;
       position: relative;
       z-index: 20;

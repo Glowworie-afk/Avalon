@@ -6,10 +6,9 @@ import {
   ServerEvent,
   makeMessage,
   toPublicRoom,
-  canUseLancelot,
-  canUseLadyOfLake,
   MIN_PLAYERS,
   MAX_PLAYERS,
+  needsRoomContext,
   type Message,
   type JoinRoomPayload,
   type CreateRoomPayload,
@@ -26,7 +25,8 @@ import {
   type RoleInfo,
 } from '@avalon/shared';
 import { config } from '../config';
-import { getRoom, saveRoom, deleteRoom, roomExists } from '../store/roomStore';
+import { getRoom, saveRoom, deleteRoom, roomExists, findPlayerRoom } from '../store/roomStore';
+import { validClientMessage } from './validation';
 import { getUser } from '../store/userStore';
 import { generateUniqueCode } from '../lib/roomCode';
 import {
@@ -58,6 +58,8 @@ import {
 export interface GameSocket extends WebSocket {
   openid?: string;
   roomId?: string | null;
+  active?: boolean;
+  expiresAt?: number;
 }
 
 const DEFAULT_CONFIG: GameConfig = {
@@ -66,21 +68,17 @@ const DEFAULT_CONFIG: GameConfig = {
   useLadyOfLake: false,
 };
 
-/** 校正配置：人数夹到合法区间、人数不足时强制关掉扩展机制 */
-function normalizeConfig(input: Partial<GameConfig>, floor = MIN_PLAYERS): GameConfig {
-  const merged = { ...DEFAULT_CONFIG, ...input };
-  let playerCount = Math.round(merged.playerCount);
-  if (Number.isNaN(playerCount)) playerCount = floor;
-  playerCount = Math.min(MAX_PLAYERS, Math.max(floor, playerCount));
-  const useLancelot = merged.useLancelot && canUseLancelot(playerCount);
-  const useLadyOfLake = merged.useLadyOfLake && canUseLadyOfLake(playerCount);
-  return { playerCount, useLancelot, useLadyOfLake };
+/** Fixed room modes reuse the engine's existing expansion flags. */
+function validRoomConfig(value: GameConfig): boolean {
+  return value.useLancelot === value.useLadyOfLake &&
+    Number.isInteger(value.playerCount) &&
+    value.playerCount >= (value.useLancelot ? 7 : MIN_PLAYERS) && value.playerCount <= MAX_PLAYERS;
 }
 
 function parseToken(url: string | undefined): string {
   if (!url) return '';
-  const parsed = new URL(url, 'http://localhost');
-  return parsed.searchParams.get('token') ?? '';
+  try { return new URL(url, 'http://localhost').searchParams.get('token') ?? ''; }
+  catch { return ''; }
 }
 
 const debugBotContext: DebugBotContext = {
@@ -95,7 +93,19 @@ const debugBotContext: DebugBotContext = {
 };
 
 export function setupWebSocket(server: HttpServer): WebSocketServer {
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+  const sessions = new Map<string, GameSocket>();
+  const hostTimers = new Set<ReturnType<typeof setTimeout>>();
+  wss.on('close', () => { for (const timer of hostTimers) clearTimeout(timer); });
+  // shortcut: single-process queue; revisit when adding multi-instance storage.
+  // Serializing these short in-memory operations makes join/start/disconnect atomic.
+  let queue: Promise<void> = Promise.resolve();
+  const enqueue = (socket: GameSocket, work: () => Promise<void>) => {
+    queue = queue.then(work).catch(e => {
+      console.error('[ws] handler error:', e);
+      err(socket, '服务器内部错误');
+    });
+  };
 
   wss.on('connection', (socket: GameSocket, req) => {
     const payload = verifyToken(parseToken(req.url));
@@ -105,41 +115,78 @@ export function setupWebSocket(server: HttpServer): WebSocketServer {
     }
     socket.openid = payload.sub;
     socket.roomId = null;
-    console.log(`[ws] connected: ${socket.openid}`);
-    send(socket, makeMessage(ServerEvent.WELCOME, { openid: socket.openid }));
+    socket.expiresAt = payload.exp;
+    enqueue(socket, async () => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      const previous = sessions.get(payload.sub);
+      if (previous) {
+        previous.active = false;
+        socket.roomId = previous.roomId ?? null;
+        previous.close(4002, 'session replaced');
+      }
+      socket.active = true;
+      sessions.set(payload.sub, socket);
+      send(socket, makeMessage(ServerEvent.WELCOME, { openid: socket.openid }));
+    });
 
-    // 按到达顺序串行处理同一连接的消息：
-    // 否则 JOIN_ROOM 紧跟 TOGGLE_READY 时两个 async handler 会并发，
-    // toggle 可能在 join 设好 roomId 之前执行而被丢弃。用 per-socket 队列串起来。
-    let queue: Promise<void> = Promise.resolve();
-    socket.on('message', (raw) => {
-      queue = queue
-        .then(async () => {
-          let msg: Message;
+    // Connection changes and messages share the same in-memory mutation queue.
+    socket.on('message', (raw, binary) => {
+      enqueue(socket, async () => {
+          if (!socket.active || socket.readyState !== WebSocket.OPEN) return;
+          if (socket.expiresAt! <= Math.floor(Date.now() / 1000)) { socket.close(4001, 'token expired'); return; }
+          if (binary) return err(socket, 'binary messages are not supported');
+          let msg: unknown;
           try {
             msg = JSON.parse(raw.toString());
           } catch {
             return send(socket, makeMessage(ServerEvent.ERROR, { message: 'invalid json' }));
           }
+          if (!validClientMessage(msg)) return err(socket, 'invalid message');
           await handleMessage(wss, socket, msg);
-        })
-        .catch((e) => {
-          console.error('[ws] handler error:', e);
-          send(socket, makeMessage(ServerEvent.ERROR, { message: '服务器内部错误' }));
-        });
+      });
     });
 
     socket.on('close', () => {
       console.log(`[ws] disconnected: ${socket.openid}`);
-      void handleDisconnect(wss, socket);
+      enqueue(socket, async () => {
+        if (sessions.get(payload.sub) !== socket) return;
+        sessions.delete(payload.sub);
+        await handleDisconnect(wss, socket);
+        const room = socket.roomId ? await getRoom(socket.roomId) : null;
+        if (room?.hostReconnectDeadline !== undefined && room.hostOpenid === socket.openid) {
+          const deadline = room.hostReconnectDeadline;
+          const timer = setTimeout(() => {
+            hostTimers.delete(timer);
+            enqueue(socket, async () => {
+              const current = await getRoom(room.roomId);
+              if (!current || current.status !== 'waiting' || current.hostOpenid !== socket.openid ||
+                  current.hostReconnectDeadline !== deadline || current.players.find(p => p.openid === socket.openid)?.connected) return;
+              assignOnlineHost(current);
+              await saveRoom(current);
+              broadcastRoom(wss, current);
+            });
+          }, Math.max(0, deadline - Date.now()));
+          timer.unref();
+          hostTimers.add(timer);
+        }
+        socket.active = false;
+      });
     });
+    socket.on('error', () => { /* ws closes invalid frames; close handles membership. */ });
   });
 
   return wss;
 }
 
 async function handleMessage(wss: WebSocketServer, socket: GameSocket, msg: Message): Promise<void> {
+  if (needsRoomContext(msg.type)) {
+    const room = await currentRoom(socket);
+    if (!room) return err(socket, '你不在任何房间');
+    if (msg.context?.roomId !== room.roomId || msg.context?.actionId !== room.actionId) return err(socket, '操作已过期，请同步房间状态');
+  }
   switch (msg.type) {
+    case ClientEvent.REMOVE_PLAYER:
+      return removeGuest(wss, socket, (msg.payload as { targetOpenid: string }).targetOpenid);
     case ClientEvent.PING:
       return send(socket, makeMessage(ServerEvent.PONG, { ts: Date.now() }));
 
@@ -191,7 +238,9 @@ async function handleMessage(wss: WebSocketServer, socket: GameSocket, msg: Mess
 
 async function createRoom(wss: WebSocketServer, socket: GameSocket, payload: CreateRoomPayload): Promise<void> {
   const openid = socket.openid!;
-  const config = normalizeConfig(payload?.config ?? {});
+  if (await findPlayerRoom(openid)) return err(socket, '请先离开当前房间');
+  const config = { ...DEFAULT_CONFIG, ...payload.config };
+  if (!validRoomConfig(config)) return err(socket, '基础局需要 5–10 人，扩展局需要 7–10 人且同时开启两种扩展');
   const roomId = await generateUniqueCode(roomExists);
   const host = await makePlayer(openid, 0, true);
   host.isReady = true; // 房主默认已准备
@@ -219,13 +268,22 @@ async function joinRoom(wss: WebSocketServer, socket: GameSocket, payload: JoinR
 
   const openid = socket.openid!;
   const existing = room.players.find((p) => p.openid === openid);
+  const previousRoom = await findPlayerRoom(openid);
+  if (previousRoom && previousRoom.roomId !== roomId) return err(socket, '请先离开当前房间');
   if (existing) {
     // 重连：标记回在线即可
     existing.connected = true;
+    if (room.hostOpenid === openid) delete room.hostReconnectDeadline;
   } else {
     if (room.status !== 'waiting') return err(socket, '游戏已经开始');
-    if (room.players.length >= room.config.playerCount) return err(socket, '房间已满');
+    if (room.players.length >= MAX_PLAYERS) return err(socket, '房间已满');
     room.players.push(await makePlayer(openid, room.players.length, false));
+  }
+  if (!room.hostOpenid && room.status === 'waiting') {
+    room.hostOpenid = openid;
+    const host = room.players.find(p => p.openid === openid)!;
+    host.isHost = true;
+    host.isReady = true;
   }
   await saveRoom(room);
   socket.roomId = roomId;
@@ -264,6 +322,7 @@ async function leaveRoom(wss: WebSocketServer, socket: GameSocket): Promise<void
     } else {
       // 大厅等待阶段 或 游戏已经正常结束：正常移除玩家
       removePlayer(room, openid);
+      send(socket, makeMessage(ServerEvent.ROOM_LEFT, { reason: 'left' }));
   
       // 如果人都走光了，销毁房间
       if (room.players.length === 0) {
@@ -275,25 +334,37 @@ async function leaveRoom(wss: WebSocketServer, socket: GameSocket): Promise<void
     }
   }
 
-async function updateConfig(wss: WebSocketServer, socket: GameSocket, payload: UpdateConfigPayload): Promise<void> {
+async function removeGuest(wss: WebSocketServer, socket: GameSocket, targetOpenid: string): Promise<void> {
+  const room = await currentRoom(socket);
+  if (!room) return err(socket, '你不在任何房间');
+  if (room.hostOpenid !== socket.openid) return err(socket, '只有房主可以移除玩家');
+  if (room.status !== 'waiting') return err(socket, '只能在大厅移除玩家');
+  if (targetOpenid === socket.openid) return err(socket, '不能移除自己，请退出房间');
+  if (!room.players.some(p => p.openid === targetOpenid)) return err(socket, '玩家不在房间');
+  removePlayer(room, targetOpenid);
+  await saveRoom(room);
+  for (const client of wss.clients as Set<GameSocket>) {
+    if (client.active && client.openid === targetOpenid && client.roomId === room.roomId) {
+      client.roomId = null;
+      send(client, makeMessage(ServerEvent.ROOM_LEFT, { reason: 'removed' }));
+    }
+  }
+  broadcastRoom(wss, room);
+}
+
+async function updateConfig(_wss: WebSocketServer, socket: GameSocket, _payload: UpdateConfigPayload): Promise<void> {
   const room = await currentRoom(socket);
   if (!room) return err(socket, '你不在任何房间');
   if (room.hostOpenid !== socket.openid) return err(socket, '只有房主可以修改配置');
+  if (room.status !== 'waiting') return err(socket, '游戏已经开始');
 
-  // 人数不能小于当前已在房间的玩家数
-  const floor = Math.max(MIN_PLAYERS, room.players.length);
-  const next = normalizeConfig({ ...room.config, ...payload.config }, floor);
-  if (payload.config.playerCount !== undefined && payload.config.playerCount < room.players.length) {
-    return err(socket, `人数不能小于当前玩家数（${room.players.length}）`);
-  }
-  room.config = next;
-  await saveRoom(room);
-  broadcastRoom(wss, room);
+  return err(socket, '房间模式固定，人数按实际加入人数确定');
 }
 
 async function toggleReady(wss: WebSocketServer, socket: GameSocket): Promise<void> {
   const room = await currentRoom(socket);
-  if (!room) return;
+  if (!room) return err(socket, '你不在任何房间');
+  if (room.status !== 'waiting') return err(socket, '游戏已经开始');
   const me = room.players.find((p) => p.openid === socket.openid);
   if (!me || me.isHost) return; // 房主视为始终准备
   me.isReady = !me.isReady;
@@ -307,12 +378,13 @@ async function startGame(wss: WebSocketServer, socket: GameSocket): Promise<void
   if (!room) return err(socket, '你不在任何房间');
   if (room.hostOpenid !== socket.openid) return err(socket, '只有房主可以开始游戏');
   if (room.status !== 'waiting') return err(socket, '游戏已经开始');
-  if (room.players.length !== room.config.playerCount) {
-    return err(socket, `需要 ${room.config.playerCount} 人，当前 ${room.players.length} 人`);
-  }
-  if (room.players.some((p) => !p.isReady)) return err(socket, '还有玩家未准备');
+  const nextConfig = { ...room.config, playerCount: room.players.length };
+  if (!validRoomConfig(nextConfig)) return err(socket, `当前模式需要 ${room.config.useLancelot ? 7 : 5}–10 人`);
+  if (room.players.some((p) => p.openid !== room.hostOpenid && !p.isReady)) return err(socket, '还有玩家未准备');
+  if (room.players.some((p) => !p.connected)) return err(socket, '还有玩家离线');
 
-  const assignedRoles = config.mockLogin ? currentAssignedRoles(room) : null;
+  room.config = nextConfig;
+  const assignedRoles = config.debugEnabled ? currentAssignedRoles(room) : null;
   const deal = assignedRoles
     ? { ok: true as const, deal: { roleInfoByOpenid: Object.fromEntries(room.players.map((p) => [p.openid, buildRoleInfo(room, p.openid)])) } }
     : dealRoles(room);
@@ -417,7 +489,7 @@ async function handleVote(
 ): Promise<void> {
   const room = await currentRoom(socket);
   if (!room) return err(socket, '你不在任何房间');
-  const res = castVote(room, socket.openid!, !!payload?.approve);
+  const res = castVote(room, socket.openid!, payload.approve);
   if (!res.ok) return err(socket, res.error);
   await saveRoom(room);
 
@@ -443,7 +515,7 @@ async function handleQuestAction(
 ): Promise<void> {
   const room = await currentRoom(socket);
   if (!room) return err(socket, '你不在任何房间');
-  const res = submitQuestAction(room, socket.openid!, !!payload?.fail);
+  const res = submitQuestAction(room, socket.openid!, payload.fail);
   if (!res.ok) return err(socket, res.error);
   await saveRoom(room);
 
@@ -509,7 +581,8 @@ async function handleDisconnect(wss: WebSocketServer, socket: GameSocket): Promi
     if (me) {
       // 意外断线（如进电梯、锁屏）：只标记离线，绝对不解散房间！
       // 这样等他重新打开小程序触发 joinRoom 时，就能无缝恢复状态。
-      me.connected = false; 
+      me.connected = false;
+      if (room.status === 'waiting' && room.hostOpenid === me.openid) room.hostReconnectDeadline = Date.now() + 60_000;
       await saveRoom(room);
       broadcastRoom(wss, room);
     }
@@ -539,17 +612,23 @@ function removePlayer(room: Room, openid: string): void {
     p.seat = i;
     p.isHost = p.openid === room.hostOpenid;
   });
-  if (wasHost) {
-    const newHost = room.players[0]!;
-    newHost.isHost = true;
-    newHost.isReady = true;
-    room.hostOpenid = newHost.openid;
+  if (wasHost) assignOnlineHost(room);
+}
+
+function assignOnlineHost(room: Room): void {
+  delete room.hostReconnectDeadline;
+  const next = room.players.find(p => p.connected);
+  room.hostOpenid = next?.openid ?? '';
+  for (const p of room.players) {
+    p.isHost = p === next;
+    if (p.isHost) p.isReady = true;
   }
 }
 
 async function currentRoom(socket: GameSocket): Promise<Room | null> {
-  if (!socket.roomId) return null;
-  return getRoom(socket.roomId);
+  if (!socket.active || !socket.roomId) return null;
+  const room = await getRoom(socket.roomId);
+  return room?.players.some(p => p.openid === socket.openid) ? room : null;
 }
 
 function send(socket: WebSocket, msg: Message): void {
@@ -559,7 +638,7 @@ function send(socket: WebSocket, msg: Message): void {
 /** 私密身份只按 openid 单独发送，绝不走房间广播。 */
 function sendRoleInfo(wss: WebSocketServer, roomId: string, roleInfoByOpenid: Record<string, RoleInfo>): void {
   for (const client of wss.clients as Set<GameSocket>) {
-    if (!client.openid || client.roomId !== roomId || client.readyState !== WebSocket.OPEN) continue;
+    if (!client.active || !client.openid || client.roomId !== roomId || client.readyState !== WebSocket.OPEN) continue;
     const info = roleInfoByOpenid[client.openid];
     if (info) send(client, makeMessage(ServerEvent.ROLE_INFO, { info }));
   }
@@ -573,7 +652,7 @@ function err(socket: WebSocket, message: string): void {
 function broadcast(wss: WebSocketServer, roomId: string, msg: Message): void {
   const data = JSON.stringify(msg);
   for (const client of wss.clients as Set<GameSocket>) {
-    if (client.roomId === roomId && client.readyState === WebSocket.OPEN) {
+    if (client.active && client.roomId === roomId && client.readyState === WebSocket.OPEN) {
       client.send(data);
     }
   }

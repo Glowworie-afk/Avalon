@@ -14,7 +14,7 @@ If `server/.env` does not exist, copy `server/.env.example` to it. Never overwri
 
 ```bash
 cd server
-MOCK_LOGIN=true PORT=3000 npm run dev
+NODE_ENV=development MOCK_LOGIN=true PORT=3000 npm run dev
 ```
 
 Check `http://localhost:3000/health`. HTTP and WebSocket share the port. Mock login is for local development only. Set your own `JWT_SECRET`; the current development-secret fallback remains a known production-hardening issue. Non-mock login also requires valid `WX_APPID` and `WX_SECRET`. `TOKEN_TTL` controls token lifetime in seconds.

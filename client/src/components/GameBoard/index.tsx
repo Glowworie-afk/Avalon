@@ -65,23 +65,23 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
   }
 
   const submitTeam = () => {
-    sendMessage(ClientEvent.PROPOSE_TEAM, { seats: localSelected })
+    sendMessage(ClientEvent.PROPOSE_TEAM, { seats: localSelected }, room)
   }
 
   const vote = (approve: boolean) => {
-    sendMessage(ClientEvent.VOTE, { approve })
+    sendMessage(ClientEvent.VOTE, { approve }, room)
   }
 
   const submitQuest = (fail: boolean) => {
-    sendMessage(ClientEvent.QUEST_ACTION, { fail })
+    sendMessage(ClientEvent.QUEST_ACTION, { fail }, room)
   }
 
   const inspectLady = (targetOpenid: string) => {
-    sendMessage(ClientEvent.LADY_INSPECT, { targetOpenid })
+    sendMessage(ClientEvent.LADY_INSPECT, { targetOpenid }, room)
   }
 
   const assassinate = (targetOpenid: string) => {
-    sendMessage(ClientEvent.ASSASSINATE, { targetOpenid })
+    sendMessage(ClientEvent.ASSASSINATE, { targetOpenid }, room)
   }
 
   const successCount = game.questResults.filter((result) => result === 'success').length
