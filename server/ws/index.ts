@@ -269,7 +269,25 @@ async function joinRoom(wss: WebSocketServer, socket: GameSocket, payload: JoinR
   const openid = socket.openid!;
   const existing = room.players.find((p) => p.openid === openid);
   const previousRoom = await findPlayerRoom(openid);
-  if (previousRoom && previousRoom.roomId !== roomId) return err(socket, '请先离开当前房间');
+  if (!existing) {
+    if (room.status !== 'waiting') return err(socket, '游戏已经开始，无法加入');
+    if (room.players.length >= MAX_PLAYERS) return err(socket, '房间已满');
+  }
+  if (previousRoom && previousRoom.roomId !== roomId) {
+    if (previousRoom.status !== 'waiting') return err(socket, '你仍在另一场对局中，请先返回原房间');
+    if (!payload.switchFrom) {
+      return send(socket, makeMessage(ServerEvent.ERROR, {
+        code: 'ROOM_CONFLICT', message: '是否退出当前大厅并加入邀请房间？',
+        targetRoomId: roomId, currentRoom: toPublicRoom(previousRoom),
+      }));
+    }
+    if (payload.switchFrom.roomId !== previousRoom.roomId || payload.switchFrom.actionId !== previousRoom.actionId) {
+      return err(socket, '原大厅状态已变化，请重新打开邀请');
+    }
+    removePlayer(previousRoom, openid);
+    if (previousRoom.players.length === 0) await deleteRoom(previousRoom.roomId);
+    else { await saveRoom(previousRoom); broadcastRoom(wss, previousRoom); }
+  }
   if (existing) {
     // 重连：标记回在线即可
     existing.connected = true;

@@ -26,6 +26,10 @@ export function clearToken(): void {
   Taro.removeStorageSync(TOKEN_KEY);
 }
 
+export class RequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 interface RequestOptions {
   url: string;
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -48,14 +52,15 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
     method,
     data,
     header,
+    timeout: 10000,
   });
 
   if (res.statusCode === 401) {
     clearToken();
-    throw new Error('未登录或登录已过期');
+    throw new RequestError('未登录或登录已过期', 401);
   }
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw new Error(`请求失败：${res.statusCode}`);
+    throw new RequestError(`请求失败：${res.statusCode}`, res.statusCode);
   }
 
   return res.data as T;
