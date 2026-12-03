@@ -308,7 +308,7 @@ async function joinRoom(wss: WebSocketServer, socket: GameSocket, payload: JoinR
   console.log(`[ws] ${openid} joined room ${roomId}`);
   broadcastRoom(wss, room);
   if (existing && room.status !== 'waiting' && existing.role && existing.team) {
-    send(socket, makeMessage(ServerEvent.ROLE_INFO, { info: buildRoleInfo(room, openid) }));
+    send(socket, makeMessage(ServerEvent.ROLE_INFO, { info: buildRoleInfo(room, openid), restored: true }));
   }
 }
 

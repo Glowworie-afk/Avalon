@@ -87,6 +87,7 @@ export interface RoomUpdatePayload {
 }
 
 export interface RoleInfoPayload {
+  restored?: boolean // Re-entry restores identity without replaying the deal.
   info: RoleInfo
 }
 

@@ -80,11 +80,13 @@ import {
       throw new Error(`missing dealt role for ${openid}`)
     }
   
+    // Roles never change during a game: role metadata preserves initial night knowledge.
+    // Only the player's current allegiance follows loyalty switches.
     const info: RoleInfo = { role: me.role, team: me.team }
   
     if (me.role === 'merlin') {
       info.knownEvil = room.players
-        .filter((p) => p.team === 'evil' && p.role !== 'mordred')
+        .filter((p) => p.role && ROLE_META[p.role].team === 'evil' && p.role !== 'mordred')
         .map((p) => p.openid)
     }
   
@@ -94,9 +96,9 @@ import {
         .map((p) => p.openid)
     }
   
-    if (me.team === 'evil' && me.role !== 'oberon') {
+    if (ROLE_META[me.role].team === 'evil' && me.role !== 'oberon' && me.role !== 'evil_lancelot') {
       info.fellowEvil = room.players
-        .filter((p) => p.openid !== openid && p.team === 'evil' && p.role !== 'oberon')
+        .filter((p) => p.openid !== openid && p.role && ROLE_META[p.role].team === 'evil' && p.role !== 'oberon')
         .map((p) => p.openid)
     }
   

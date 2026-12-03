@@ -262,11 +262,11 @@
       top: calc(env(safe-area-inset-top) + 214rpx);
       right: 24px;
       z-index: 30;
-      width: 72px;
+      width: 152px;
       height: 72px;
-      min-width: 72px;
+      min-width: 152px;
       padding: 0;
-      border-radius: 50%;
+      border-radius: 36px;
       border: 2px solid rgba(234, 179, 8, 0.55);
       background: rgba(15, 23, 42, 0.86);
       color: #fef3c7;
@@ -280,7 +280,7 @@
 
       .eye-icon {
         display: block;
-        font-size: 34px;
+        font-size: 26px;
         line-height: 1;
       }
     }
@@ -328,15 +328,15 @@
       position: absolute;
       top: 18px;
       right: 18px;
-      width: 50px;
+      width: 100px;
       height: 50px;
       min-width: 56px;
       padding: 0;
-      border-radius: 50%;
+      border-radius: 24px;
       background: rgba(15, 23, 42, 0.7);
       border: 1px solid rgba(148, 163, 184, 0.26);
       color: #e2e8f0;
-      font-size: 34px;
+      font-size: 26px;
       line-height: 52px;
       text-align: center;
 

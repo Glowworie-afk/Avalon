@@ -319,11 +319,11 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
     return (
       <View className='role-card-mask' onClick={() => setShowRole(false)}>
         <View className={'role-card-panel ' + (roleInfo?.team ?? 'unknown')} onClick={(e) => e.stopPropagation()}>
-          <Button className='role-card-close' onClick={() => setShowRole(false)}>×</Button>
-          <Text className='role-card-kicker'>你的身份牌</Text>
+          <Button className='role-card-close' onClick={() => setShowRole(false)}>收起</Button>
+          <Text className='role-card-kicker'>你的初始身份</Text>
           <Text className='role-card-icon'>{roleInfo?.team === 'evil' ? '🗡️' : '🛡️'}</Text>
           <Text className='role-card-name'>{roleMeta?.name ?? '未知身份'}</Text>
-          <Text className='role-card-team'>{roleInfo?.team === 'evil' ? '坏人阵营' : '好人阵营'}</Text>
+          <Text className='role-card-team'>当前阵营：{roleInfo?.team === 'evil' ? '坏人阵营' : '好人阵营'}</Text>
           <Text className='role-card-desc'>{roleMeta?.desc ?? '身份信息尚未下发'}</Text>
 
           <RoleVision room={room} roleInfo={roleInfo} />
@@ -414,7 +414,7 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
 
       {/* 1. 右上角：身份牌查看 */}
       <Button className='role-eye-btn' onClick={() => setShowRole(true)}>
-        <Text className='eye-icon'>👓</Text>
+        <Text className='eye-icon'>查看身份</Text>
       </Button>
       {renderRoleCardOverlay()}
       {renderLadyResultOverlay()}

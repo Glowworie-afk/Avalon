@@ -63,6 +63,13 @@ export default function Room() {
   }))
 
   useEffect(() => {
+    setRoom(null)
+    setRoleInfo(null)
+    setDealDone(false)
+    setGameOver(null)
+    setQuestResult(null)
+    setLadyResult(null)
+    roomIdRef.current = ''
     let unsub = () => {}
     let cancelled = false
     let waiting = true
@@ -128,9 +135,12 @@ export default function Room() {
           } else if (!roomIdRef.current) {
             return
           } else if (msg.type === ServerEvent.GAME_STARTED) {
+            setDealDone(false)
             Taro.showToast({ title: '游戏开始', icon: 'none' })
           } else if (msg.type === ServerEvent.ROLE_INFO) {
-            setRoleInfo((msg.payload as RoleInfoPayload).info)
+            const payload = msg.payload as RoleInfoPayload
+            setRoleInfo(payload.info)
+            if (payload.restored) setDealDone(true)
           } else if (msg.type === ServerEvent.QUEST_RESULT) {
             setQuestResult(msg.payload as QuestResultPayload)
           } else if (msg.type === ServerEvent.GAME_OVER) {

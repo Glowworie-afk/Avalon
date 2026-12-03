@@ -10,7 +10,7 @@ export default function RoleVision({ room, roleInfo }: { room: PublicRoom; roleI
   })
   return (
     <View className='role-vision-panel'>
-      <Text className='role-vision-title'>你能看到的身份信息</Text>
+      <Text className='role-vision-title'>开局可见信息（本局不变）</Text>
       {players.length ? (
         <View className='role-vision-list'>
           {players.map(({ openid, label, player }) => (
@@ -24,7 +24,7 @@ export default function RoleVision({ room, roleInfo }: { room: PublicRoom; roleI
             </View>
           ))}
         </View>
-      ) : <Text className='role-vision-empty'>当前身份没有额外可见信息</Text>}
+      ) : <Text className='role-vision-empty'>你的初始身份没有额外可见信息</Text>}
     </View>
   )
 }
