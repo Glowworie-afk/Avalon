@@ -1,95 +1,58 @@
-.role-deal-container {
-    height: 100vh;
-    width: 100vw;
-    background-color: #0f172a;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    overflow: hidden;
-  
-    // 动画态
-    .shuffle-box {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      animation: pulse 0.5s infinite alternate;
-  
-      .shuffle-icon {
-        font-size: 120px;
-        margin-bottom: 32px;
-      }
-      .flash-name {
-        font-size: 56px;
-        font-weight: 900;
-        color: #eab308;
-        letter-spacing: 8px;
-      }
-    }
-  
-    // 真实身份展示态
-    .reveal-box {
-      width: 85%;
-      background: #1e293b;
-      border: 2px solid #334155;
-      border-radius: 48px;
-      padding: 64px 40px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
-      animation: popIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-  
-      &.good { border-color: rgba(59, 130, 246, 0.5); box-shadow: inset 0 0 60px rgba(59, 130, 246, 0.1); }
-      &.evil { border-color: rgba(239, 68, 68, 0.5); box-shadow: inset 0 0 60px rgba(239, 68, 68, 0.1); }
-  
-      .team-tag {
-        font-size: 28px;
-        font-weight: bold;
-        padding: 8px 32px;
-        border-radius: 32px;
-        margin-bottom: 40px;
-      }
-      &.good .team-tag { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
-      &.evil .team-tag { background: rgba(239, 68, 68, 0.2); color: #f87171; }
-  
-      .role-icon { font-size: 100px; margin-bottom: 24px; }
-      
-      .role-name {
-        font-size: 64px;
-        font-weight: 900;
-        color: #fff;
-        letter-spacing: 6px;
-        margin-bottom: 24px;
-      }
-  
-      .role-desc {
-        font-size: 28px;
-        color: #94a3b8;
-        text-align: center;
-        line-height: 1.6;
-        margin-bottom: 48px;
-      }
-  
-      .role-vision-panel { margin-bottom: 48px; }
-
-      .confirm-btn {
-        width: 100%;
-        height: 96px;
-        line-height: 96px;
-        background: #eab308;
-        color: #0f172a;
-        font-size: 32px;
-        font-weight: bold;
-        border-radius: 48px;
-        border: none;
-        &::after { display: none; }
-        &:active { transform: scale(0.95); }
-      }
-    }
-  }
-  
-  @keyframes popIn {
-    0% { opacity: 0; transform: scale(0.8); }
-    100% { opacity: 1; transform: scale(1); }
-  }
+.identity-mask {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 100px) 0 calc(env(safe-area-inset-bottom) + 24px);
+  box-sizing: border-box; background: rgba(8, 7, 9, .46);
+  perspective: 1400px;
+}
+.identity-card {
+  position: relative; width: 68vw; max-width: 540px; height: 78vh; max-height: 1100px;
+  overflow: hidden; box-sizing: border-box;
+  color: #30200f; background: #ecd6ad;
+  border: 3px solid #b7955d; border-radius: 18px 18px 28px 28px;
+  box-shadow: 0 0 0 5px #2a231b, 0 0 0 7px #c6a471, 0 22px 70px #000b;
+  font-family: 'Songti SC', 'STSong', serif;
+  &.is-sealed { background: linear-gradient(120deg, #4a3425, #b89667 45%, #725032); }
+  &.is-revealed:not(.is-restored) { animation: identity-flip .5s ease-out both; }
+}
+.identity-back {
+  position: absolute; top: 14px; left: 12px; z-index: 3;
+  margin: 0; padding: 0; width: 80px; min-width: 80px; height: 80px; line-height: 80px; display: flex; align-items: center; justify-content: center;
+  color: #fff0c9; font-size: 26px; border: 1px solid #a98a57;
+  border-radius: 4px; background: #241e18d9;
+  &::after { border: 0; }
+}
+.identity-art { position: relative; width: 100%; height: 460px; min-height: 100px; flex: 1; overflow: hidden; }
+.identity-art-tile { overflow: hidden; position: relative; width: 100%; height: 0; padding-bottom: 100%; }
+.identity-atlas { position: absolute; width: 200%; height: 200%; max-width: none; left: 0; top: 0; }
+.identity-art.percival .identity-atlas { left: -100%; }
+.identity-art.loyal .identity-atlas { top: -100%; }
+.identity-art.envelope .identity-atlas { top: -100%; left: -100%; }
+.identity-art.envelope { margin-top: 70px; height: auto; }
+.identity-art.heraldry { display: flex; justify-content: center; align-items: center; background: radial-gradient(ellipse, #a48a5c, #302923 70%); }
+.identity-crest { font-size: 200px; color: #d5b77c; text-shadow: 0 4px 12px #000; }
+.identity-body {
+  position: relative; flex-shrink: 0; margin-top: -30px; padding: 0 20px 24px;
+  background: linear-gradient(transparent, #ecd6ad 38px, #f4e5c6 100%);
+  text-align: center;
+}
+.identity-name { display: block; padding-top: 14px; font-size: 40px; font-weight: 900; line-height: 1.3; }
+.identity-team { display: inline-block; margin: 12px auto; padding: 2px 22px; font-size: 24px; font-weight: 700; color: #fff0cd; border: 2px double #b18d49; border-radius: 4px; background: #1d4a47; }
+.identity-team.evil { background: #6d2928; }
+.identity-description { display: block; font-size: 24px; line-height: 1.6; margin-bottom: 14px; }
+.identity-reveal { margin: 16px 44px; color: #ffedc7; background: linear-gradient(#854d36, #5d2d25); border: 2px solid #d2aa65; border-radius: 8px; font-family: inherit; font-size: 34px; line-height: 80px; &::after { border: 0; } }
+.identity-secret { display: block; text-align: center; font-size: 22px; line-height: 1.6; }
+.identity-front, .identity-envelope-content { height: 100%; display: flex; flex-direction: column; }
+.identity-envelope-content { padding-bottom: 28px; box-sizing: border-box; }
+.identity-back-arrow { width: 18px; height: 18px; border-left: 3px solid #fff0c9; border-bottom: 3px solid #fff0c9; transform: rotate(45deg); }
+@keyframes identity-flip { from { transform: rotateY(-90deg); opacity: .3; } to { transform: rotateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .identity-card.is-revealed:not(.is-restored) { animation: none; } }
+@media (max-height: 650px) {
+  .identity-mask { padding-top: calc(env(safe-area-inset-top) + 24px); }
+  .identity-card { height: 84vh; }
+  .identity-name { font-size: 34px; }
+  .identity-description { font-size: 22px; line-height: 1.4; margin-bottom: 8px; }
+  .identity-team { margin: 8px auto; }
+  .identity-card .role-vision-avatar { width: 64px; height: 64px; }
+  .identity-card .role-vision-player { padding: 8px 4px; }
+}

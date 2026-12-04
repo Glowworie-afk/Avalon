@@ -5,7 +5,6 @@ import { ensureSocket, sendMessage, onMessage } from '../../utils/socket'
 import { ensureLogin, whoAmI } from '../../utils/auth'
 import { invitationPath, prepareInvitation } from '../../utils/invitation'
 import { getProfile } from '../../utils/profile'
-import RoleDeal from '../../components/RoleDeal'
 import GameBoard from '../../components/GameBoard'
 import DebugControls from '../../components/DebugControls'
 import {
@@ -140,7 +139,10 @@ export default function Room() {
           } else if (msg.type === ServerEvent.ROLE_INFO) {
             const payload = msg.payload as RoleInfoPayload
             setRoleInfo(payload.info)
-            if (payload.restored) setDealDone(true)
+            if (payload.restored) {
+              setDealDone(true)
+              Taro.showToast({ title: '已恢复对局', icon: 'none', duration: 1800 })
+            }
           } else if (msg.type === ServerEvent.QUEST_RESULT) {
             setQuestResult(msg.payload as QuestResultPayload)
           } else if (msg.type === ServerEvent.GAME_OVER) {
@@ -230,16 +232,10 @@ export default function Room() {
   }
   if ((room.status === 'playing' || gameOver) && room.game) {
     
-    // 分支 A：发牌抽卡动画
-    if (!gameOver && !dealDone && roleInfo) {
-      // 👉 直接 return 组件，不要套在任何 View 里
-      return <RoleDeal room={room} roleInfo={roleInfo} onComplete={() => setDealDone(true)} />
-    }
-
-    // 分支 B：正式进入对局主盘面
-    // 👉 直接 return GameBoard，彻底摆脱 room-page 的样式束缚！
     return (
       <GameBoard
+        initialIdentity={!gameOver && !dealDone && !!roleInfo}
+        onIdentityClose={() => setDealDone(true)}
         room={room}
         myOpenid={myOpenid}
         roleInfo={roleInfo}

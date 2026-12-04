@@ -1,3 +1,4 @@
+import maskedAvatar from '../../assets/identity/masked-avatar.jpg'
 import { View, Text, Image } from '@tarojs/components'
 import type { PublicRoom, RoleInfo } from '@avalon/shared'
 import { visiblePlayers } from './visiblePlayers'
@@ -10,21 +11,21 @@ export default function RoleVision({ room, roleInfo }: { room: PublicRoom; roleI
   })
   return (
     <View className='role-vision-panel'>
-      <Text className='role-vision-title'>开局可见信息（本局不变）</Text>
+      {players.length > 0 && <Text className='role-vision-title'>— 开局可见信息 —</Text>}
       {players.length ? (
         <View className='role-vision-list'>
-          {players.map(({ openid, label, player }) => (
+          {players.map(({ openid, player }) => (
             <View key={openid} className={'role-vision-player ' + (roleInfo?.role === 'percival' ? 'mystery' : 'evil')}>
               <View className='role-vision-avatar'>
-                {player.avatarUrl ? <Image src={player.avatarUrl} className='role-vision-img' /> : <Text className='role-vision-fallback'>{player.nickname.slice(0, 1)}</Text>}
+                <Image src={player.avatarUrl || maskedAvatar} className='role-vision-img' mode='aspectFill' />
                 <Text className='role-vision-seat'>{player.seat + 1}</Text>
               </View>
-              <Text className='role-vision-name'>{player.nickname}</Text>
-              <Text className='role-vision-label'>{label}</Text>
+              <Text className='role-vision-name'>{player.nickname} · {player.seat + 1} 号</Text>
+              <Text className='role-vision-label'>{roleInfo?.role === 'percival' ? '身份未明' : '邪恶阵营'}</Text>
             </View>
           ))}
         </View>
-      ) : <Text className='role-vision-empty'>你的初始身份没有额外可见信息</Text>}
+      ) : <Text className='role-vision-empty'>你没有额外的开局信息。</Text>}
     </View>
   )
 }
