@@ -78,6 +78,8 @@ Expansion games also replace one Loyal Servant with Good Lancelot, preserving th
 
 The server randomly assigns roles. Public room state must not contain the full role assignment. Night information: Merlin sees the initial Evil players except Mordred; Percival sees Merlin and Morgana without knowing which is which; ordinary Evil players recognize one another but not Oberon, and Oberon does not recognize them. In early Variant #1, Evil Lancelot does not recognize other Evil players but is recognized by Evil players who participate in mutual recognition.
 
+Identity presentation: the first deal shows a card back and reveals information only after the player taps it. During play, players can reopen and close their own identity and initial night information. Re-entry restores the current game directly with the identity card closed; it must not replay dealing or assign new roles.
+
 Night information is fixed at the start of the game. Do not redistribute anyone's role visibility after a Lancelot allegiance switch; update each Lancelot's own current allegiance. Reconnection restores the original night information and the player's current allegiance.
 
 ## 5. Core Game Rules — FEATURES

@@ -262,11 +262,11 @@
       top: calc(env(safe-area-inset-top) + 214rpx);
       right: 24px;
       z-index: 30;
-      width: 72px;
+      width: 152px;
       height: 72px;
-      min-width: 72px;
+      min-width: 152px;
       padding: 0;
-      border-radius: 50%;
+      border-radius: 36px;
       border: 2px solid rgba(234, 179, 8, 0.55);
       background: rgba(15, 23, 42, 0.86);
       color: #fef3c7;
@@ -280,121 +280,11 @@
 
       .eye-icon {
         display: block;
-        font-size: 34px;
+        font-size: 26px;
         line-height: 1;
       }
     }
 
-    .role-card-mask {
-      position: fixed;
-      inset: 0;
-      z-index: 80;
-      padding: calc(env(safe-area-inset-top) + 36px) 30px calc(env(safe-area-inset-bottom) + 36px);
-      box-sizing: border-box;
-      background: rgba(2, 6, 23, 0.82);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .role-card-panel {
-      position: relative;
-      width: 100%;
-      max-height: 92vh;
-      overflow-y: auto;
-      border-radius: 34px;
-      padding: 44px 30px 30px;
-      box-sizing: border-box;
-      border: 2px solid rgba(148, 163, 184, 0.26);
-      background: #1e293b;
-      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.52);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      animation: pop 0.18s ease-out;
-
-      &.good {
-        border-color: rgba(96, 165, 250, 0.52);
-        box-shadow: inset 0 0 72px rgba(59, 130, 246, 0.1), 0 26px 70px rgba(0, 0, 0, 0.52);
-      }
-
-      &.evil {
-        border-color: rgba(248, 113, 113, 0.52);
-        box-shadow: inset 0 0 72px rgba(239, 68, 68, 0.1), 0 26px 70px rgba(0, 0, 0, 0.52);
-      }
-    }
-
-    .role-card-close {
-      position: absolute;
-      top: 18px;
-      right: 18px;
-      width: 50px;
-      height: 50px;
-      min-width: 56px;
-      padding: 0;
-      border-radius: 50%;
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(148, 163, 184, 0.26);
-      color: #e2e8f0;
-      font-size: 34px;
-      line-height: 52px;
-      text-align: center;
-
-      &::after { display: none; }
-    }
-
-    .role-card-kicker {
-      display: block;
-      min-height: 42px;
-      line-height: 42px;
-      padding: 0 28px;
-      border-radius: 21px;
-      background: rgba(234, 179, 8, 0.16);
-      color: #fde68a;
-      font-size: 22px;
-      font-weight: 900;
-      margin-bottom: 24px;
-    }
-
-    .role-card-icon {
-      display: block;
-      font-size: 82px;
-      line-height: 1;
-      margin-bottom: 18px;
-    }
-
-    .role-card-name {
-      display: block;
-      color: #fff;
-      font-size: 56px;
-      font-weight: 900;
-      line-height: 1.12;
-      text-align: center;
-      margin-bottom: 12px;
-    }
-
-    .role-card-team {
-      display: block;
-      color: #cbd5e1;
-      font-size: 24px;
-      font-weight: 900;
-      margin-bottom: 22px;
-    }
-
-    .role-card-panel.good .role-card-team { color: #93c5fd; }
-    .role-card-panel.evil .role-card-team { color: #fca5a5; }
-
-    .role-card-desc {
-      display: block;
-      width: 100%;
-      color: #cbd5e1;
-      font-size: 26px;
-      line-height: 1.5;
-      text-align: center;
-      margin-bottom: 28px;
-    }
-
-    // 1. 顶部数据盘
     .top-dashboard {
       position: relative;
       padding: calc(env(safe-area-inset-top) + 232rpx) 30px 6px;
@@ -1516,3 +1406,45 @@
   @keyframes pop { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
   @keyframes fadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+// The approved identity scene shares the live game board, not a second mock screen.
+.game-board.identity-themed {
+  position: relative; isolation: isolate; background: #17171a;
+  .council-background { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .top-dashboard { background: linear-gradient(#100e0dd9, #100e0d66); border: 0; box-shadow: none; padding-top: calc(env(safe-area-inset-top) + 80px); }
+  .board-title { font-family: 'Songti SC', serif; color: #dfc38b; letter-spacing: 8px; }
+  .board-subtitle { color: #d5bd91; }
+  .players-layout { background: transparent; min-height: 580px; }
+  .players-layout::before, .players-layout::after { display: none; }
+  .player-seat { width: 112px; }
+  .player-seat .avatar-wrap { width: 88px; height: 88px; border: 3px solid #c3a576; background: #3b342c; box-shadow: 0 4px 12px #0009; }
+  .player-seat .nickname { color: #f5e8c9; font-size: 22px; text-shadow: 0 2px 3px #000; }
+  .table-aura { width: 410px; height: auto; min-height: 220px; padding: 28px 18px; border: 2px solid #b08e53; border-radius: 5px; background: linear-gradient(110deg,#d7b787,#f0dfbc,#d6b482); color: #3a291b; box-shadow: 0 10px 30px #0007; }
+  .table-aura::before { display: none; }
+  .table-kicker, .table-round, .table-need { color: #4d3420; text-shadow: none; }
+  .action-console { background: #211a14e8; border-color: #96754d; }
+  .role-eye-btn { top: calc(env(safe-area-inset-top) + 104px); right: 24px; width: 76px; min-width: 76px; height: 76px; border-radius: 50%; border-color: #d8b77b; background: #191712da; flex-direction: column; gap: 5px; }
+  .identity-eye { width: 34px; height: 22px; border: 2px solid #edcf95; border-radius: 70% 15%; transform: rotate(45deg); display: flex; align-items: center; justify-content: center; }
+  .identity-pupil { width: 10px; height: 10px; border: 2px solid #edcf95; border-radius: 50%; }
+  .eye-caption { font-size: 16px; line-height: 1; color: #edcf95; }
+}
+
+.game-board.identity-themed {
+  min-height: 100vh; height: auto; overflow: visible;
+  .top-dashboard::before { display: none; }
+  .top-dashboard { gap: 8px; padding-bottom: 12px; }
+  .board-title-row { min-height: 44px; }
+  .board-title { font-size: 36px; line-height: 1.2; }
+  .board-subtitle { font-size: 20px; margin-top: 4px; }
+  .mission-score-row { display: none; }
+  .mission-track { display: flex; justify-content: center; gap: 22px; padding: 12px 100px; }
+  .mission-node { flex: 0 0 48px; width: 48px; height: 48px; min-height: 48px; border-radius: 50%; border: 2px solid #b68a53; background: radial-gradient(#654632,#382a23); box-shadow: inset 0 0 0 4px #452d21, 0 3px 5px #0008; }
+  .mission-round { display: none; }
+  .mission-state { font-size: 20px; line-height: 40px; color: #e5c38b; }
+  .mission-node.current { border-color: #ffe2a5; }
+  .mission-node.success { background: #234c41; }
+  .mission-node.fail { background: #762f2c; }
+  .players-layout { height: 48vh; min-height: 560px; flex: 0 0 auto; }
+  .reject-track { margin: 0; padding: 0 80px; }
+  .reject-label { font-size: 18px; color: #d7bd95; }
+}

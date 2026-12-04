@@ -1,68 +1,53 @@
-import { useState, useEffect } from 'react'
-import { View, Text, Button } from '@tarojs/components'
+import { useState } from 'react'
+import { View, Text, Button, Image } from '@tarojs/components'
 import { ROLE_META, type RoleInfo, type PublicRoom } from '@avalon/shared'
 import RoleVision from '../RoleVision'
+import atlas from '../../assets/identity/identity-atlas.jpg'
 import './index.scss'
 
 interface RoleDealProps {
   room: PublicRoom
   roleInfo: RoleInfo
   onComplete: () => void
+  initiallyRevealed?: boolean
 }
 
-// 用于动画闪烁的假角色池
-const SHUFFLE_POOL = ['梅林', '派西维尔', '忠臣', '莫甘娜', '刺客', '奥伯伦', '爪牙', '莫德雷德']
-
-export default function RoleDeal({ room, roleInfo, onComplete }: RoleDealProps) {
-  const [isShuffling, setIsShuffling] = useState(true)
-  const [flashName, setFlashName] = useState('洗牌中...')
+export default function RoleDeal({ room, roleInfo, onComplete, initiallyRevealed = false }: RoleDealProps) {
+  const [revealed, setRevealed] = useState(initiallyRevealed)
   const roleMeta = ROLE_META[roleInfo.role]
-
-  useEffect(() => {
-    // 模拟洗牌动画：每 80ms 切换一次名字，持续 2 秒
-    let count = 0
-    const maxCount = 25 
-    const timer = setInterval(() => {
-      setFlashName(SHUFFLE_POOL[count % SHUFFLE_POOL.length])
-      count++
-      if (count > maxCount) {
-        clearInterval(timer)
-        setIsShuffling(false)
-      }
-    }, 80)
-
-    return () => clearInterval(timer)
-  }, [])
+  const illustrated = ['merlin', 'percival', 'loyal'].includes(roleInfo.role)
+  const description = roleInfo.role === 'merlin' ? '你知道坏人的踪迹，莫德雷德除外。'
+    : roleInfo.role === 'percival' ? '两人中，一位是梅林，一位是莫甘娜。' : roleMeta.desc
 
   return (
-    <View className='role-deal-container'>
-      <View className='star-bg' /> {/* 模拟暗黑星空背景 */}
+    <View className='identity-mask' catchMove>
+      <View className={`identity-card ${revealed ? 'is-revealed' : 'is-sealed'} ${initiallyRevealed ? 'is-restored' : ''}`}>
+        <Button className='identity-back' aria-label='收起身份' onClick={onComplete}><View className='identity-back-arrow' /></Button>
+        {!revealed ? (
+          <View className='identity-envelope-content'>
+            <View className='identity-art envelope'>
+              <View className='identity-art-tile'><Image src={atlas} className='identity-atlas' mode='scaleToFill' /></View>
+            </View>
+            <Button className='identity-reveal' onClick={() => setRevealed(true)}>揭晓你的身份</Button>
+            <Text className='identity-secret'>仅自己可见</Text>
+          </View>
+        ) : (
+          <View className='identity-front'>
+            <View className={`identity-art ${illustrated ? roleInfo.role : 'heraldry'}`}>
+              {illustrated ? <View className='identity-art-tile'><Image src={atlas} className='identity-atlas' mode='scaleToFill' /></View>
+                : <Text className='identity-crest'>⚜</Text>}
+            </View>
+            <View className='identity-body'>
+              <Text className='identity-name'>{roleInfo.role === 'loyal' ? '亚瑟的忠臣' : roleMeta.name}</Text>
+              <Text className={`identity-team ${roleInfo.team}`}>{roleInfo.team === 'good' ? '正义阵营' : '邪恶阵营'}</Text>
+              {roleInfo.role.includes('lancelot') && <Text className='identity-secret'>初始身份 · 上方显示当前阵营</Text>}
+              {roleInfo.role !== 'loyal' && <Text className='identity-description'>{description}</Text>}
+              <RoleVision room={room} roleInfo={roleInfo} />
 
-      {isShuffling ? (
-        <View className='shuffle-box'>
-          <Text className='shuffle-icon'>🃏</Text>
-          <Text className='flash-name'>{flashName}</Text>
-        </View>
-      ) : (
-        <View className={`reveal-box ${roleInfo.team}`}>
-          <Text className='team-tag'>
-            {roleInfo.team === 'good' ? '好人阵营' : '坏人阵营'}
-          </Text>
-          
-          <Text className='role-icon'>
-            {roleInfo.team === 'good' ? '🛡️' : '🗡️'}
-          </Text>
-          
-          <Text className='role-name'>{roleMeta.name}</Text>
-          <Text className='role-desc'>{roleMeta.desc}</Text>
-
-          <RoleVision room={room} roleInfo={roleInfo} />
-
-          <Button className='confirm-btn' onClick={onComplete}>
-            确认身份并入局
-          </Button>
-        </View>
-      )}
+            </View>
+          </View>
+        )}
+      </View>
     </View>
   )
 }

@@ -1,3 +1,4 @@
+import maskedAvatar from '../../assets/identity/masked-avatar.jpg'
 import { useEffect, useState } from 'react'
 import { View, Text, Button, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -7,7 +8,6 @@ import {
   MISSION_TEAM_SIZE,
   FORCE_QUEST_AFTER_REJECTS,
   teamSize,
-  ROLE_META,
   failsRequired,
   type GameOverPayload,
   type LadyResultPayload,
@@ -17,10 +17,13 @@ import {
   type RoleInfo,
 } from '@avalon/shared'
 import GameResults from './GameResults'
-import RoleVision from '../RoleVision'
+import RoleDeal from '../RoleDeal'
+import hall from '../../assets/identity/council-hall.jpg'
 import './index.scss'
 
 interface GameBoardProps {
+  initialIdentity?: boolean
+  onIdentityClose?: () => void
   room: PublicRoom
   myOpenid: string
   roleInfo: RoleInfo | null
@@ -29,7 +32,7 @@ interface GameBoardProps {
   ladyResult?: LadyResultPayload | null
 }
 
-export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameOver, ladyResult }: GameBoardProps) {
+export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameOver, ladyResult, initialIdentity = false, onIdentityClose }: GameBoardProps) {
   const game = room.game
   if (!game) return null
 
@@ -161,14 +164,9 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
   // 按座位号稳定展示圆桌玩家
   const sortedPlayers = [...room.players].sort((a, b) => a.seat - b.seat)
   const getSeatStyle = (index: number, total: number) => {
-    const angle = -90 + (360 / Math.max(total, 1)) * index
-    const rad = (angle * Math.PI) / 180
-    const radiusX = total <= 6 ? 38 : total <= 8 ? 40 : 42
-    const radiusY = total <= 6 ? 36 : total <= 8 ? 39 : 41
-    return {
-      left: `${50 + Math.cos(rad) * radiusX}%`,
-      top: `${50 + Math.sin(rad) * radiusY}%`,
-    }
+    const leftCount = Math.ceil(total / 2)
+    const row = index < leftCount ? index : index - leftCount
+    return { left: index < leftCount ? '10%' : '90%', top: `${12 + row * (76 / Math.max(leftCount - 1, 1))}%` }
   }
 
   const renderPlayerSeat = (p: PublicPlayer, index: number, total: number) => {
@@ -186,11 +184,7 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
         onClick={() => togglePlayerSelect(p.seat)}
       >
         <View className='avatar-wrap'>
-          {p.avatarUrl ? (
-            <Image src={p.avatarUrl} className='avatar-img' />
-          ) : (
-            <Text className='avatar-fallback'>{p.nickname.slice(0,1)}</Text>
-          )}
+          <Image src={p.avatarUrl || maskedAvatar} className='avatar-img' mode='aspectFill' />
           {isLeader && <View className='leader-badge'><Text>👑</Text></View>}
           {isSelected && (
             <View className='selected-badge'>
@@ -313,23 +307,11 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
   }
 
   const renderRoleCardOverlay = () => {
-    if (!showRole) return null
-    const roleMeta = roleInfo ? ROLE_META[roleInfo.role] : null
-
-    return (
-      <View className='role-card-mask' onClick={() => setShowRole(false)}>
-        <View className={'role-card-panel ' + (roleInfo?.team ?? 'unknown')} onClick={(e) => e.stopPropagation()}>
-          <Button className='role-card-close' onClick={() => setShowRole(false)}>×</Button>
-          <Text className='role-card-kicker'>你的身份牌</Text>
-          <Text className='role-card-icon'>{roleInfo?.team === 'evil' ? '🗡️' : '🛡️'}</Text>
-          <Text className='role-card-name'>{roleMeta?.name ?? '未知身份'}</Text>
-          <Text className='role-card-team'>{roleInfo?.team === 'evil' ? '坏人阵营' : '好人阵营'}</Text>
-          <Text className='role-card-desc'>{roleMeta?.desc ?? '身份信息尚未下发'}</Text>
-
-          <RoleVision room={room} roleInfo={roleInfo} />
-        </View>
-      </View>
-    )
+    if ((!showRole && !initialIdentity) || !roleInfo) return null
+    return <RoleDeal room={room} roleInfo={roleInfo} initiallyRevealed={!initialIdentity} onComplete={() => {
+      setShowRole(false)
+      onIdentityClose?.()
+    }} />
   }
 
   const renderQuestDock = () => {
@@ -410,11 +392,12 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
   }
 
   return (
-    <View className='game-board'>
+    <View className='game-board identity-themed'>
+      <Image src={hall} className='council-background' mode='aspectFill' />
 
       {/* 1. 右上角：身份牌查看 */}
       <Button className='role-eye-btn' onClick={() => setShowRole(true)}>
-        <Text className='eye-icon'>👓</Text>
+        <View className='identity-eye'><View className='identity-pupil' /></View><Text className='eye-caption'>身份</Text>
       </Button>
       {renderRoleCardOverlay()}
       {renderLadyResultOverlay()}
@@ -423,8 +406,8 @@ export default function GameBoard({ room, myOpenid, roleInfo, questResult, gameO
       <View className='top-dashboard'>
         <View className='board-title-row'>
           <View>
-            <Text className='board-title'>阿瓦隆远征</Text>
-            <Text className='board-subtitle'>队长 {leader?.nickname ?? '-'} · 需要 {currentTeamSize} 人</Text>
+            <Text className='board-title'>阿瓦隆</Text>
+            <Text className='board-subtitle'>{room.config.useLancelot ? '扩展局' : '基础局'}</Text>
           </View>
         </View>
         {renderMissionOverview()}
